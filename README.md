@@ -14,9 +14,11 @@ npm run db:up
 # 3. Load deterministic seed data (password for all demo accounts: Library@2026)
 npm run db:seed
 
-# 4. Start API (http://localhost:3000/api) and Web (http://localhost:4200)
-npm run dev:api
-npm run dev:web
+# 4. Start API (http://localhost:3000/api) and Web (http://localhost:4200) together
+npm run dev
+# Or run each individually:
+# npm run dev:api
+# npm run dev:web
 ```
 
 ## Full Docker Stack

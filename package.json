@@ -11,6 +11,8 @@
     "db:seed": "node scripts/db-tools.mjs seed",
     "db:reset": "docker compose down -v && npm run db:up && npm run db:seed",
     "db:dump-schema": "node scripts/db-tools.mjs dump-schema",
+    "dev": "nx run-many -t serve",
+    "dev:all": "npm run db:up && nx run-many -t serve",
     "dev:api": "nx serve api",
     "dev:web": "nx serve web",
     "build": "nx run-many -t build",

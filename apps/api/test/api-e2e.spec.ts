@@ -1,0 +1,162 @@
+import 'reflect-metadata';
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { Test } from '@nestjs/testing';
+import { INestApplication } from '@nestjs/common';
+import cookieParser from 'cookie-parser';
+import request from 'supertest';
+import { Pool } from 'pg';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { AppModule } from '../src/app.module';
+
+const DATABASE_URL =
+  process.env.DATABASE_URL ??
+  'postgres://lms_user:lms_password@localhost:5432/lms_db';
+
+describe('LMS REST API E2E', () => {
+  let app: INestApplication;
+  let pool: Pool;
+
+  beforeAll(async () => {
+    pool = new Pool({ connectionString: DATABASE_URL });
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+
+    app = moduleRef.createNestApplication();
+    app.use(cookieParser());
+    app.setGlobalPrefix('api');
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app.close();
+    await pool.end();
+  });
+
+  beforeEach(async () => {
+    const seedSql = readFileSync(
+      resolve(__dirname, '../../../db/seed/seed.sql'),
+      'utf8',
+    );
+    await pool.query(seedSql);
+  });
+
+  it('1. Login sets httpOnly JWT cookie; 5 failed logins lock the account (423)', async () => {
+    const agent = request.agent(app.getHttpServer());
+    const okLogin = await agent
+      .post('/api/auth/login')
+      .send({ email: 'admin@library.edu', password: 'Library@2026' })
+      .expect(200);
+
+    expect(okLogin.body.user.role).toBe('admin');
+    expect(okLogin.headers['set-cookie']?.[0]).toContain('HttpOnly');
+
+    for (let i = 0; i < 4; i++) {
+      await request(app.getHttpServer())
+        .post('/api/auth/login')
+        .send({ email: 'nadia.hassan@example.com', password: 'WrongPassword!' })
+        .expect(401);
+    }
+
+    await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .send({ email: 'nadia.hassan@example.com', password: 'WrongPassword!' })
+      .expect(423);
+
+    // Even with correct password, locked account returns 423
+    await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .send({ email: 'nadia.hassan@example.com', password: 'Library@2026' })
+      .expect(423);
+  });
+
+  it('2. Temporary password accounts are blocked (403) except /api/auth/change-password and /logout', async () => {
+    // dina.gamil@example.com has must_change_password = TRUE
+    const agent = request.agent(app.getHttpServer());
+    await agent
+      .post('/api/auth/login')
+      .send({ email: 'dina.gamil@example.com', password: 'Library@2026' })
+      .expect(200);
+
+    await agent.get('/api/books').expect(403);
+
+    await agent
+      .post('/api/auth/change-password')
+      .send({
+        currentPassword: 'Library@2026',
+        newPassword: 'NewStrongPassword123',
+      })
+      .expect(200);
+
+    await agent.get('/api/books').expect(200);
+  });
+
+  it('3. Role matrix enforcement: member gets 403 on staff/admin; staff gets 403 on admin routes', async () => {
+    const memberAgent = request.agent(app.getHttpServer());
+    await memberAgent
+      .post('/api/auth/login')
+      .send({ email: 'nadia.hassan@example.com', password: 'Library@2026' })
+      .expect(200);
+
+    await memberAgent.get('/api/members').expect(403);
+    await memberAgent
+      .post('/api/loans/issue')
+      .send({ memberId: 2, copyId: 18 })
+      .expect(403);
+
+    const staffAgent = request.agent(app.getHttpServer());
+    await staffAgent
+      .post('/api/auth/login')
+      .send({ email: 'amira.staff@library.edu', password: 'Library@2026' })
+      .expect(200);
+
+    await staffAgent.get('/api/reports/overdue').expect(200);
+    await staffAgent.get('/api/reports/dashboard').expect(403);
+    await staffAgent.patch('/api/fines/3/waive').send({ amount: 0 }).expect(403);
+  });
+
+  it('4. Deactivating an account while its JWT is active immediately blocks subsequent requests (403)', async () => {
+    const memberAgent = request.agent(app.getHttpServer());
+    await memberAgent
+      .post('/api/auth/login')
+      .send({ email: 'nadia.hassan@example.com', password: 'Library@2026' })
+      .expect(200);
+
+    await memberAgent.get('/api/books').expect(200);
+
+    await pool.query(
+      `UPDATE user_account SET is_active = FALSE WHERE email = 'nadia.hassan@example.com'`,
+    );
+
+    await memberAgent.get('/api/books').expect(403);
+  });
+
+  it('5. Graded report endpoints and SQLSTATE error mapping work accurately', async () => {
+    const adminAgent = request.agent(app.getHttpServer());
+    await adminAgent
+      .post('/api/auth/login')
+      .send({ email: 'admin@library.edu', password: 'Library@2026' })
+      .expect(200);
+
+    const overdueRes = await adminAgent.get('/api/reports/overdue').expect(200);
+    expect(overdueRes.body.length).toBe(3);
+
+    const dashRes = await adminAgent.get('/api/reports/dashboard').expect(200);
+    expect(dashRes.body.summary.activeLoans).toBe(10);
+    expect(dashRes.body.summary.overdueLoans).toBe(3);
+    expect(dashRes.body.topBooks.length).toBeGreaterThan(0);
+
+    // P0002 -> 409 Conflict when issuing 6th loan to Member 1
+    await adminAgent
+      .post('/api/loans/issue')
+      .send({ memberId: 1, copyId: 18 })
+      .expect(409);
+
+    // P0005 -> 409 Conflict when reserving a book with available copies (Book 12)
+    await adminAgent
+      .post('/api/reservations')
+      .send({ bookId: 12, memberId: 2 })
+      .expect(409);
+  });
+});

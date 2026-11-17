@@ -1,0 +1,65 @@
+services:
+  postgres:
+    image: postgres:18.7-alpine
+    container_name: lms-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: lms_user
+      POSTGRES_PASSWORD: lms_password
+      POSTGRES_DB: lms_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lms_user -d lms_db"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  flyway:
+    image: redgate/flyway:13.9-alpine
+    container_name: lms-flyway
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./db/migrations:/flyway/sql/migrations:ro
+      - ./db/repeatable:/flyway/sql/repeatable:ro
+    command:
+      - -url=jdbc:postgresql://postgres:5432/lms_db
+      - -user=lms_user
+      - -password=lms_password
+      - -locations=filesystem:/flyway/sql/migrations,filesystem:/flyway/sql/repeatable
+      - -connectRetries=10
+      - migrate
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: lms-api
+    profiles: ["full"]
+    depends_on:
+      flyway:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgres://lms_user:lms_password@postgres:5432/lms_db
+      JWT_SECRET: lms-super-secret-jwt-key-2026
+      PORT: 3000
+    ports:
+      - "3000:3000"
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    container_name: lms-web
+    profiles: ["full"]
+    depends_on:
+      - api
+    ports:
+      - "8080:80"
+
+volumes:
+  pgdata:

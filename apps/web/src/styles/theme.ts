@@ -1,0 +1,50 @@
+import { createTheme } from '@mantine/core';
+
+export const libraryTheme = createTheme({
+  primaryColor: 'buckram',
+  colors: {
+    buckram: [
+      '#edf5f0',
+      '#d5e8dc',
+      '#add0ba',
+      '#82b696',
+      '#5d9f77',
+      '#448f62',
+      '#1b4332',
+      '#163829',
+      '#112e21',
+      '#0b2218',
+    ],
+    crimson: [
+      '#fcebeb',
+      '#f5d4d5',
+      '#e8a6a8',
+      '#db7578',
+      '#cf4d50',
+      '#c83337',
+      '#a4161a',
+      '#8d1115',
+      '#760c10',
+      '#5f070a',
+    ],
+    brass: [
+      '#fbf6eb',
+      '#f2e8d1',
+      '#e4cfa2',
+      '#d5b56f',
+      '#c89f46',
+      '#b07d2b',
+      '#996a21',
+      '#7f5719',
+      '#674512',
+      '#50340b',
+    ],
+  },
+  fontFamily: '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif',
+  fontFamilyMonospace: '"JetBrains Mono", ui-monospace, SFMono-Regular, monospace',
+  headings: {
+    fontFamily: '"Newsreader", Georgia, serif',
+    fontWeight: '600',
+  },
+  defaultRadius: 'xs',
+});

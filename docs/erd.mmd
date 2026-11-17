@@ -1,0 +1,100 @@
+erDiagram
+    CATEGORY ||--|{ BOOK : "categorizes (1:N, Book total)"
+    PUBLISHER ||--|{ BOOK : "publishes (1:N, Book total)"
+    BOOK ||--|{ BOOK_AUTHOR : "written by (1:N, Book total)"
+    AUTHOR ||--o{ BOOK_AUTHOR : "writes (1:N, Author partial)"
+    BOOK ||--o{ COPY : "has physical (1:N, Copy total)"
+    BOOK ||--o{ RESERVATION : "reserved via (1:N, Reservation total)"
+    MEMBER ||--o{ RESERVATION : "places (1:N, Reservation total)"
+    MEMBER ||--o{ LOAN : "borrows (1:N, Loan total)"
+    COPY ||--o{ LOAN : "loaned in (1:N, Loan total)"
+    STAFF ||--o{ LOAN : "issues (1:N, Loan total)"
+    LOAN ||--o| FINE : "incurs (1:0..1, Fine total)"
+    MEMBER ||--o| USER_ACCOUNT : "authenticates via (1:0..1)"
+    STAFF ||--o| USER_ACCOUNT : "authenticates via (1:0..1)"
+
+    CATEGORY {
+        int category_id PK
+        varchar name UK "NOT NULL"
+    }
+    PUBLISHER {
+        int publisher_id PK
+        varchar name "NOT NULL"
+    }
+    BOOK {
+        int book_id PK
+        varchar isbn UK "NOT NULL"
+        varchar title "NOT NULL"
+        int publication_year
+        int category_id FK "NOT NULL"
+        int publisher_id FK "NOT NULL"
+        timestamptz deleted_at "Nullable (Soft Delete)"
+    }
+    AUTHOR {
+        int author_id PK
+        varchar name "NOT NULL"
+        timestamptz deleted_at "Nullable (Soft Delete)"
+    }
+    BOOK_AUTHOR {
+        int book_id PK, FK "ON DELETE CASCADE"
+        int author_id PK, FK "ON DELETE CASCADE"
+    }
+    COPY {
+        int copy_id PK
+        int book_id FK "NOT NULL"
+        varchar shelf_location "NOT NULL"
+        enum status "available | loaned | reserved | lost"
+        timestamptz deleted_at "Nullable (Soft Delete)"
+    }
+    MEMBER {
+        int member_id PK
+        varchar name "NOT NULL"
+        varchar email UK "NOT NULL"
+        varchar phone
+        date join_date "NOT NULL"
+        date membership_expiry "CHECK > join_date"
+        timestamptz deleted_at "Nullable (Soft Delete)"
+    }
+    STAFF {
+        int staff_id PK
+        varchar name "NOT NULL"
+        varchar role "NOT NULL"
+        boolean is_active "DEFAULT true"
+    }
+    LOAN {
+        int loan_id PK
+        int copy_id FK "NOT NULL"
+        int member_id FK "NOT NULL"
+        int staff_id FK "NOT NULL"
+        date loan_date "NOT NULL"
+        date due_date "CHECK > loan_date"
+        date return_date "Nullable"
+        int renewal_count "DEFAULT 0, CHECK <= 1"
+    }
+    FINE {
+        int fine_id PK
+        int loan_id FK, UK "NOT NULL"
+        numeric amount "NUMERIC(8,2) CHECK >= 0"
+        boolean paid "DEFAULT false"
+    }
+    RESERVATION {
+        int reservation_id PK
+        int book_id FK "NOT NULL"
+        int member_id FK "NOT NULL"
+        timestamptz reservation_date "NOT NULL"
+        timestamptz ready_at "Nullable (Set when copy available)"
+        timestamptz expires_at "Nullable (ready_at + 3 days)"
+        enum status "queued | ready | fulfilled | expired | cancelled"
+    }
+    USER_ACCOUNT {
+        int user_id PK
+        varchar email UK "NOT NULL"
+        varchar password_hash "NOT NULL (bcrypt)"
+        enum role "member | staff | admin"
+        int member_id FK, UK "Nullable"
+        int staff_id FK, UK "Nullable"
+        boolean is_active "DEFAULT true"
+        boolean must_change_password "DEFAULT true"
+        int failed_attempts "DEFAULT 0"
+        timestamptz created_at "DEFAULT now()"
+    }

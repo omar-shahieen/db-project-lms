@@ -4,5 +4,13 @@
     "outDir": "../../dist/apps/api",
     "rootDir": "../../"
   },
-  "include": ["src/**/*.ts", "../../libs/shared/src/**/*.ts"]
+  "include": [
+    "src/**/*.ts",
+    "../../libs/shared/src/**/*.ts"
+  ],
+  "references": [
+    {
+      "path": "../../libs/shared/tsconfig.lib.json"
+    }
+  ]
 }

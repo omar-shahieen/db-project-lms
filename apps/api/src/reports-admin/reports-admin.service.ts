@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { randomBytes } from 'node:crypto';
 import { DatabaseService } from '../database/database.module';
@@ -6,7 +6,7 @@ import type { CreateStaffDto, UpdateAccountDto } from '@library-lms/shared';
 
 @Injectable()
 export class ReportsAdminService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}
 
   async getOverdueReport() {
     const { rows } = await this.db.query<{

@@ -5,6 +5,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Inject,
   Param,
   ParseIntPipe,
   Patch,
@@ -27,7 +28,9 @@ import { CatalogService } from './catalog.service';
 
 @Controller()
 export class CatalogController {
-  constructor(private readonly catalogService: CatalogService) {}
+  constructor(
+    @Inject(CatalogService) private readonly catalogService: CatalogService,
+  ) {}
 
   @Get('books')
   listBooks(

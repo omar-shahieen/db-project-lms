@@ -5,6 +5,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Inject,
   Param,
   ParseIntPipe,
   Post,
@@ -20,7 +21,10 @@ import { ReservationsService } from './reservations.service';
 
 @Controller('reservations')
 export class ReservationsController {
-  constructor(private readonly reservationsService: ReservationsService) {}
+  constructor(
+    @Inject(ReservationsService)
+    private readonly reservationsService: ReservationsService,
+  ) {}
 
   @Get()
   listReservations(@Req() req: AuthenticatedRequest) {

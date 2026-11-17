@@ -2,6 +2,7 @@ import {
   ForbiddenException,
   HttpException,
   HttpStatus,
+  Inject,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -15,8 +16,8 @@ const MAX_FAILED_ATTEMPTS = 5;
 @Injectable()
 export class AuthService {
   constructor(
-    private readonly db: DatabaseService,
-    private readonly jwtService: JwtService,
+    @Inject(DatabaseService) private readonly db: DatabaseService,
+    @Inject(JwtService) private readonly jwtService: JwtService,
   ) {}
 
   async login(dto: LoginDto): Promise<{ token: string; user: AuthUser }> {

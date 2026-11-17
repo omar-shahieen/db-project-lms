@@ -5,6 +5,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Inject,
   Param,
   ParseIntPipe,
   Post,
@@ -19,7 +20,7 @@ import { LoansService } from './loans.service';
 
 @Controller('loans')
 export class LoansController {
-  constructor(private readonly loansService: LoansService) {}
+  constructor(@Inject(LoansService) private readonly loansService: LoansService) {}
 
   @Get()
   listLoans(

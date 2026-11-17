@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -9,7 +10,7 @@ import type { AuthUser, IssueLoanDto, LoanRecord } from '@library-lms/shared';
 
 @Injectable()
 export class LoansService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}
 
   async listLoans(
     requester: AuthUser,

@@ -1,5 +1,6 @@
 import {
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -19,7 +20,7 @@ function generateTempPassword(): string {
 
 @Injectable()
 export class MembersService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}
 
   async listMembers(q?: string): Promise<MemberRecord[]> {
     const params: unknown[] = [];

@@ -61,7 +61,7 @@ INSERT INTO book (isbn, title, publication_year, category_id, publisher_id) VALU
     ('978-0262510875', 'Structure and Interpretation of Computer Programs', 1996, 1, 3), -- 4
     ('978-9774164941', 'Palace Walk (The Cairo Trilogy, Vol. 1)', 1956, 3, 4), -- 5
     ('978-9774165009', 'Children of the Alley', 1959, 3, 4), -- 6
-    ('978-0691166285', 'The Muqaddimah: An Introduction to History', 1377, 4, 6), -- 7
+    ('978-0691166285', 'The Muqaddimah: An Introduction to History', 2015, 4, 6), -- 7
     ('978-0262046305', 'Introduction to Algorithms (CLRS, 4th Edition)', 2022, 1, 3), -- 8
     ('978-0134685991', 'Effective Java', 2018, 2, 2), -- 9
     ('978-0140449136', 'The Odyssey', 1996, 3, 5), -- 10

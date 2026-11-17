@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Inject,
   Param,
   ParseIntPipe,
   Patch,
@@ -19,7 +20,7 @@ import { FinesService } from './fines.service';
 
 @Controller('fines')
 export class FinesController {
-  constructor(private readonly finesService: FinesService) {}
+  constructor(@Inject(FinesService) private readonly finesService: FinesService) {}
 
   @Get()
   listFines(

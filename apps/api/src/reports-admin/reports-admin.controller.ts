@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Inject,
   Param,
   ParseIntPipe,
   Patch,
@@ -19,7 +20,9 @@ import { ReportsAdminService } from './reports-admin.service';
 
 @Controller()
 export class ReportsAdminController {
-  constructor(private readonly service: ReportsAdminService) {}
+  constructor(
+    @Inject(ReportsAdminService) private readonly service: ReportsAdminService,
+  ) {}
 
   @Get('reports/overdue')
   @Roles('staff', 'admin')

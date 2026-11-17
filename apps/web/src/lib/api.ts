@@ -17,7 +17,7 @@ export async function apiFetch<T>(
     credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
-      ...(options.headers ?? {}),
+      ...options.headers,
     },
   });
 

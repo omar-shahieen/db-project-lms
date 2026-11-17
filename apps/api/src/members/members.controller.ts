@@ -5,6 +5,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Inject,
   Param,
   ParseIntPipe,
   Patch,
@@ -25,7 +26,9 @@ import { MembersService } from './members.service';
 
 @Controller('members')
 export class MembersController {
-  constructor(private readonly membersService: MembersService) {}
+  constructor(
+    @Inject(MembersService) private readonly membersService: MembersService,
+  ) {}
 
   @Get()
   @Roles('staff', 'admin')

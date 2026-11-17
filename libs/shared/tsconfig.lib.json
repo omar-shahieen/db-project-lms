@@ -2,6 +2,7 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "outDir": "../../dist/libs/shared",
+    "composite": true,
     "declaration": true,
     "types": ["node"]
   },

@@ -15,7 +15,7 @@
     "serve": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "npx tsx watch apps/api/src/main.ts"
+        "command": "npx tsx watch --tsconfig apps/api/tsconfig.app.json apps/api/src/main.ts"
       }
     }
   }

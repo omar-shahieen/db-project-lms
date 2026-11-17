@@ -42,6 +42,17 @@ describe('LMS REST API E2E', () => {
     await pool.query(seedSql);
   });
 
+  it('0. Default (/api) and health (/api/health) endpoints are public and report DB status', async () => {
+    const rootRes = await request(app.getHttpServer()).get('/api').expect(200);
+    expect(rootRes.body.status).toBe('ok');
+
+    const healthRes = await request(app.getHttpServer())
+      .get('/api/health')
+      .expect(200);
+    expect(healthRes.body.status).toBe('ok');
+    expect(healthRes.body.database).toBe('up');
+  });
+
   it('1. Login sets httpOnly JWT cookie; 5 failed logins lock the account (423)', async () => {
     const agent = request.agent(app.getHttpServer());
     const okLogin = await agent

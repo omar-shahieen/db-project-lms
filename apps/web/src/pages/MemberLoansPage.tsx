@@ -1,17 +1,29 @@
 import {
   Badge,
   Button,
+  Grid,
+  Group,
   Paper,
   Stack,
   Table,
   Text,
+  ThemeIcon,
   Title,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FineRecord, LoanRecord } from '@library-lms/shared';
-import { apiFetch, ApiError } from '../lib/api';
+import {
+  AlertCircle,
+  BookMarked,
+  CheckCircle2,
+  Coins,
+  RotateCw,
+} from 'lucide-react';
+import { Link } from 'react-router';
+import { BookCover } from '../components/BookCover';
 import { SpineCallNumber } from '../components/StatusBadges';
+import { ApiError, apiFetch } from '../lib/api';
 
 export function MemberLoansPage() {
   const queryClient = useQueryClient();
@@ -47,6 +59,16 @@ export function MemberLoansPage() {
   });
 
   const today = new Date().toISOString().slice(0, 10);
+  const loans = loansQuery.data ?? [];
+  const fines = finesQuery.data ?? [];
+
+  const activeLoansCount = loans.filter((l) => !l.returnDate).length;
+  const overdueCount = loans.filter(
+    (l) => !l.returnDate && l.dueDate < today,
+  ).length;
+  const unpaidTotal = fines
+    .filter((f) => !f.paid)
+    .reduce((s, f) => s + f.amount, 0);
 
   return (
     <Stack gap="lg">
@@ -58,15 +80,79 @@ export function MemberLoansPage() {
         </Text>
       </div>
 
-      <Paper className="lms-card" p="md" radius="xs">
-        <Title order={4} mb="sm">
-          Loan History
-        </Title>
-        <Table striped>
+      {/* Member KPI Cards */}
+      <Grid gap="md">
+        <Grid.Col span={{ base: 12, sm: 4 }}>
+          <Paper className="lms-kpi-card" p="md">
+            <Group justify="space-between">
+              <div>
+                <Text size="xs" c="dimmed" fw={700} tt="uppercase">
+                  Active Loans
+                </Text>
+                <Title order={3} mt={2}>
+                  {activeLoansCount} / 5 Limit
+                </Title>
+              </div>
+              <ThemeIcon size={38} radius="md" variant="light" color="buckram">
+                <BookMarked size={20} />
+              </ThemeIcon>
+            </Group>
+          </Paper>
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, sm: 4 }}>
+          <Paper className="lms-kpi-card" p="md">
+            <Group justify="space-between">
+              <div>
+                <Text size="xs" c="dimmed" fw={700} tt="uppercase">
+                  Overdue Items
+                </Text>
+                <Title
+                  order={3}
+                  mt={2}
+                  c={overdueCount > 0 ? 'crimson.6' : undefined}
+                >
+                  {overdueCount}
+                </Title>
+              </div>
+              <ThemeIcon size={38} radius="md" variant="light" color="crimson">
+                <AlertCircle size={20} />
+              </ThemeIcon>
+            </Group>
+          </Paper>
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, sm: 4 }}>
+          <Paper className="lms-kpi-card" p="md">
+            <Group justify="space-between">
+              <div>
+                <Text size="xs" c="dimmed" fw={700} tt="uppercase">
+                  Unpaid Fines Balance
+                </Text>
+                <Title order={3} mt={2}>
+                  {unpaidTotal.toFixed(2)} EGP
+                </Title>
+              </div>
+              <ThemeIcon size={38} radius="md" variant="light" color="brass">
+                <Coins size={20} />
+              </ThemeIcon>
+            </Group>
+          </Paper>
+        </Grid.Col>
+      </Grid>
+
+      <Paper className="lms-card" p={{ base: 'sm', sm: 'lg' }}>
+        <Group justify="space-between" mb="md">
+          <Title order={4}>Loan History</Title>
+          <Badge variant="light" color="buckram">
+            {loans.length} Total Loans
+          </Badge>
+        </Group>
+
+        <Table.ScrollContainer minWidth={660}>
+          <Table striped highlightOnHover verticalSpacing="sm">
           <Table.Thead>
             <Table.Tr>
-              <Table.Th>Call No.</Table.Th>
               <Table.Th>Book</Table.Th>
+              <Table.Th>Call No.</Table.Th>
               <Table.Th>Loaned</Table.Th>
               <Table.Th>Due Date</Table.Th>
               <Table.Th>Status</Table.Th>
@@ -74,18 +160,39 @@ export function MemberLoansPage() {
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {(loansQuery.data ?? []).map((loan) => {
+            {loans.map((loan) => {
               const isReturned = Boolean(loan.returnDate);
               const isOverdue = !isReturned && loan.dueDate < today;
               return (
                 <Table.Tr key={loan.loanId}>
                   <Table.Td>
-                    <SpineCallNumber location={loan.shelfLocation} />
+                    <Group gap="sm" wrap="nowrap">
+                      <BookCover
+                        isbn={loan.isbn}
+                        title={loan.bookTitle}
+                        size="xs"
+                      />
+                      <div>
+                        <Text
+                          component={Link}
+                          to={`/books/${loan.bookId}`}
+                          fw={600}
+                          size="sm"
+                          style={{
+                            color: 'var(--lms-ink)',
+                            textDecoration: 'none',
+                          }}
+                        >
+                          {loan.bookTitle}
+                        </Text>
+                        <Text size="xs" c="dimmed" ff="monospace">
+                          {loan.isbn}
+                        </Text>
+                      </div>
+                    </Group>
                   </Table.Td>
                   <Table.Td>
-                    <Text fw={600} size="sm">
-                      {loan.bookTitle}
-                    </Text>
+                    <SpineCallNumber location={loan.shelfLocation} />
                   </Table.Td>
                   <Table.Td>
                     <Text ff="monospace" size="xs">
@@ -104,15 +211,15 @@ export function MemberLoansPage() {
                   </Table.Td>
                   <Table.Td>
                     {isReturned ? (
-                      <Badge color="gray" variant="outline" radius="xs">
+                      <Badge color="gray" variant="light">
                         Returned {loan.returnDate}
                       </Badge>
                     ) : isOverdue ? (
-                      <Badge color="crimson" variant="filled" radius="xs">
+                      <Badge color="crimson" variant="filled">
                         OVERDUE
                       </Badge>
                     ) : (
-                      <Badge color="buckram" variant="outline" radius="xs">
+                      <Badge color="buckram" variant="light">
                         Active
                       </Badge>
                     )}
@@ -121,8 +228,9 @@ export function MemberLoansPage() {
                     {!isReturned && (
                       <Button
                         size="xs"
-                        variant="outline"
+                        variant="light"
                         color="buckram"
+                        leftSection={<RotateCw size={13} />}
                         disabled={loan.renewalCount >= 1 || isOverdue}
                         loading={renewMutation.isPending}
                         onClick={() => renewMutation.mutate(loan.loanId)}
@@ -136,13 +244,22 @@ export function MemberLoansPage() {
             })}
           </Table.Tbody>
         </Table>
+        </Table.ScrollContainer>
       </Paper>
 
-      <Paper className="lms-card" p="md" radius="xs">
-        <Title order={4} mb="sm">
-          Fines
-        </Title>
-        <Table>
+      <Paper className="lms-card" p={{ base: 'sm', sm: 'lg' }}>
+        <Group justify="space-between" mb="md" wrap="wrap" gap="xs">
+          <Title order={4}>Fines & Assessments</Title>
+          <Group gap={6}>
+            <CheckCircle2 size={15} style={{ color: 'var(--lms-green)' }} />
+            <Text size="xs" c="dimmed">
+              5.00 EGP/day late fee · 100.00 EGP maximum cap
+            </Text>
+          </Group>
+        </Group>
+
+        <Table.ScrollContainer minWidth={540}>
+          <Table highlightOnHover verticalSpacing="sm">
           <Table.Thead>
             <Table.Tr>
               <Table.Th>Book</Table.Th>
@@ -153,17 +270,16 @@ export function MemberLoansPage() {
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {(finesQuery.data ?? []).map((fine) => (
+            {fines.map((fine) => (
               <Table.Tr key={fine.fineId}>
-                <Table.Td>{fine.bookTitle}</Table.Td>
+                <Table.Td fw={600}>{fine.bookTitle}</Table.Td>
                 <Table.Td ff="monospace">{fine.dueDate}</Table.Td>
                 <Table.Td ff="monospace">{fine.returnDate ?? '—'}</Table.Td>
-                <Table.Td fw={600}>{fine.amount.toFixed(2)} EGP</Table.Td>
+                <Table.Td fw={700}>{fine.amount.toFixed(2)} EGP</Table.Td>
                 <Table.Td>
                   <Badge
                     color={fine.paid ? 'buckram' : 'crimson'}
-                    variant="outline"
-                    radius="xs"
+                    variant="light"
                   >
                     {fine.paid ? 'Paid' : 'Unpaid'}
                   </Badge>
@@ -172,6 +288,7 @@ export function MemberLoansPage() {
             ))}
           </Table.Tbody>
         </Table>
+        </Table.ScrollContainer>
       </Paper>
     </Stack>
   );

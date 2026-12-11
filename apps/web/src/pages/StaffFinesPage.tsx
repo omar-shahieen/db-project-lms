@@ -1,16 +1,19 @@
 import {
   Badge,
   Button,
+  Grid,
   Group,
   Paper,
   Stack,
   Table,
   Text,
+  ThemeIcon,
   Title,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FineRecord } from '@library-lms/shared';
+import { CheckCircle2, Coins, CreditCard, ShieldAlert } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { useAuth } from '../lib/auth-context';
 
@@ -52,17 +55,83 @@ export function StaffFinesPage() {
     },
   });
 
+  const fines = finesQuery.data ?? [];
+  const unpaidTotal = fines
+    .filter((f) => !f.paid)
+    .reduce((s, f) => s + f.amount, 0);
+  const paidTotal = fines
+    .filter((f) => f.paid)
+    .reduce((s, f) => s + f.amount, 0);
+
   return (
-    <Stack gap="md">
+    <Stack gap="lg">
       <div>
+        <Badge color="brass" variant="light" mb={4}>
+          FINANCIAL LEDGER
+        </Badge>
         <Title order={2}>Fines & Settlements</Title>
         <Text size="sm" c="dimmed">
           Late returns accrue 5.00 EGP/day, capped at 100.00 EGP.
         </Text>
       </div>
 
-      <Paper className="lms-card" p="md" radius="xs">
-        <Table striped>
+      <Grid gap="md">
+        <Grid.Col span={{ base: 12, sm: 4 }}>
+          <Paper className="lms-kpi-card" p="md">
+            <Group justify="space-between">
+              <div>
+                <Text size="xs" c="dimmed" fw={700} tt="uppercase">
+                  Outstanding Balance
+                </Text>
+                <Title order={3} mt={2} c="crimson.6">
+                  {unpaidTotal.toFixed(2)} EGP
+                </Title>
+              </div>
+              <ThemeIcon size={38} radius="md" variant="light" color="crimson">
+                <ShieldAlert size={20} />
+              </ThemeIcon>
+            </Group>
+          </Paper>
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, sm: 4 }}>
+          <Paper className="lms-kpi-card" p="md">
+            <Group justify="space-between">
+              <div>
+                <Text size="xs" c="dimmed" fw={700} tt="uppercase">
+                  Collected Revenue
+                </Text>
+                <Title order={3} mt={2} c="buckram.7">
+                  {paidTotal.toFixed(2)} EGP
+                </Title>
+              </div>
+              <ThemeIcon size={38} radius="md" variant="light" color="buckram">
+                <CheckCircle2 size={20} />
+              </ThemeIcon>
+            </Group>
+          </Paper>
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, sm: 4 }}>
+          <Paper className="lms-kpi-card" p="md">
+            <Group justify="space-between">
+              <div>
+                <Text size="xs" c="dimmed" fw={700} tt="uppercase">
+                  Total Fine Records
+                </Text>
+                <Title order={3} mt={2}>
+                  {fines.length}
+                </Title>
+              </div>
+              <ThemeIcon size={38} radius="md" variant="light" color="brass">
+                <Coins size={20} />
+              </ThemeIcon>
+            </Group>
+          </Paper>
+        </Grid.Col>
+      </Grid>
+
+      <Paper className="lms-card" p={{ base: 'sm', sm: 'lg' }}>
+        <Table.ScrollContainer minWidth={660}>
+          <Table striped highlightOnHover verticalSpacing="sm">
           <Table.Thead>
             <Table.Tr>
               <Table.Th>Member</Table.Th>
@@ -74,7 +143,7 @@ export function StaffFinesPage() {
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {(finesQuery.data ?? []).map((f) => (
+            {fines.map((f) => (
               <Table.Tr key={f.fineId}>
                 <Table.Td>
                   <Text fw={600} size="sm">
@@ -84,14 +153,13 @@ export function StaffFinesPage() {
                     {f.memberEmail}
                   </Text>
                 </Table.Td>
-                <Table.Td>{f.bookTitle}</Table.Td>
+                <Table.Td fw={500}>{f.bookTitle}</Table.Td>
                 <Table.Td ff="monospace">{f.dueDate}</Table.Td>
-                <Table.Td fw={600}>{f.amount.toFixed(2)} EGP</Table.Td>
+                <Table.Td fw={700}>{f.amount.toFixed(2)} EGP</Table.Td>
                 <Table.Td>
                   <Badge
                     color={f.paid ? 'buckram' : 'crimson'}
-                    variant="outline"
-                    radius="xs"
+                    variant="light"
                   >
                     {f.paid ? 'Paid' : 'Unpaid'}
                   </Badge>
@@ -102,6 +170,7 @@ export function StaffFinesPage() {
                       <Button
                         size="xs"
                         color="buckram"
+                        leftSection={<CreditCard size={13} />}
                         loading={payMutation.isPending}
                         onClick={() => payMutation.mutate(f.fineId)}
                       >
@@ -110,8 +179,8 @@ export function StaffFinesPage() {
                       {user?.role === 'admin' && (
                         <Button
                           size="xs"
-                          variant="outline"
-                          color="dark"
+                          variant="light"
+                          color="gray"
                           loading={waiveMutation.isPending}
                           onClick={() => waiveMutation.mutate(f.fineId)}
                         >
@@ -125,6 +194,7 @@ export function StaffFinesPage() {
             ))}
           </Table.Tbody>
         </Table>
+        </Table.ScrollContainer>
       </Paper>
     </Stack>
   );

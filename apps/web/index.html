@@ -4,6 +4,22 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Alexandria Municipal Library — LMS</title>
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // Apply the saved (or system) color scheme before first paint to avoid a light flash.
+      (function () {
+        try {
+          var saved = localStorage.getItem('mantine-color-scheme-value');
+          var scheme =
+            saved === 'light' || saved === 'dark'
+              ? saved
+              : window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light';
+          document.documentElement.setAttribute('data-mantine-color-scheme', scheme);
+        } catch (e) {}
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

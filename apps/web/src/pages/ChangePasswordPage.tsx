@@ -17,6 +17,7 @@ import {
 import { useNavigate } from 'react-router';
 import { ApiError, apiFetch } from '../lib/api';
 import { useAuth } from '../lib/auth-context';
+import { ColorSchemeToggle } from '../components/ColorSchemeToggle';
 
 export function ChangePasswordPage() {
   const navigate = useNavigate();
@@ -50,6 +51,10 @@ export function ChangePasswordPage() {
   };
 
   return (
+    <>
+      <div style={{ position: 'fixed', top: 16, right: 16, zIndex: 20 }}>
+        <ColorSchemeToggle />
+      </div>
     <Container size={440} py={60}>
       <Paper className="lms-card" p="xl" radius="xs">
         <Stack gap="md">
@@ -86,5 +91,6 @@ export function ChangePasswordPage() {
         </Stack>
       </Paper>
     </Container>
+    </>
   );
 }

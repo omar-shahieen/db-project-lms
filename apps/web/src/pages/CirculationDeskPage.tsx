@@ -1,19 +1,34 @@
 import { useState } from 'react';
 import {
   Alert,
+  Badge,
+  Box,
   Button,
+  Divider,
   Grid,
+  Group,
   Paper,
+  Progress,
   Select,
   Stack,
   Text,
+  ThemeIcon,
   Title,
 } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { LoanRecord, MemberRecord } from '@library-lms/shared';
 import dayjs from 'dayjs';
-import { apiFetch, ApiError } from '../lib/api';
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  CheckCircle2,
+  Clock,
+  History,
+  UserCheck,
+} from 'lucide-react';
+import { BookCover } from '../components/BookCover';
 import { CopyStatusBadge, SpineCallNumber } from '../components/StatusBadges';
+import { ApiError, apiFetch } from '../lib/api';
 
 interface CopyLookupItem {
   copyId: number;
@@ -130,28 +145,67 @@ export function CirculationDeskPage() {
   );
 
   const loanedCopies = copies.filter((c) => c.activeLoanId !== null);
+  const availableCopiesCount = copies.filter(
+    (c) => c.status === 'available',
+  ).length;
   const dueDatePreview = dayjs().add(14, 'day').format('YYYY-MM-DD');
 
   return (
-    <Stack gap="md">
-      <div>
-        <Title order={2}>Circulation Desk</Title>
-        <Text size="sm" c="dimmed">
-          Issue and return physical copies in seconds. All 5-loan, expiry, and
-          fine rules are enforced atomically in PostgreSQL.
-        </Text>
-      </div>
+    <Stack gap="lg">
+      {/* Clean Header */}
+      <Group justify="space-between" align="flex-end" wrap="wrap" gap="md">
+        <div>
+          <Title order={2}>Circulation Desk</Title>
+          <Text size="sm" c="dimmed">
+            Issue and return physical copies in seconds.
+          </Text>
+        </div>
+        <Group gap="xs">
+          <Badge variant="light" color="buckram" size="md">
+            {availableCopiesCount} Available
+          </Badge>
+          <Badge variant="light" color="royal" size="md">
+            {loanedCopies.length} On Loan
+          </Badge>
+        </Group>
+      </Group>
 
-      <Grid>
+      <Grid gap="lg">
+        {/* ISSUE PANEL */}
         <Grid.Col span={{ base: 12, md: 6 }}>
-          <Paper className="lms-card" p="lg" radius="xs" h="100%">
+          <Paper className="lms-card" p="lg" h="100%">
             <Stack gap="md">
-              <Title order={3}>ISSUE A COPY</Title>
+              <Group justify="space-between">
+                <Group gap="xs">
+                  <ThemeIcon
+                    size={36}
+                    radius="md"
+                    color="buckram"
+                    variant="light"
+                  >
+                    <ArrowUpRight size={18} />
+                  </ThemeIcon>
+                  <div>
+                    <Title order={4}>ISSUE A COPY</Title>
+                    <Text size="xs" c="dimmed">
+                      Check out a barcoded copy to an active patron
+                    </Text>
+                  </div>
+                </Group>
+                <Badge variant="light" color="buckram">
+                  14-Day Loan
+                </Badge>
+              </Group>
+
+              <Divider />
 
               {issueFeedback && (
                 <Alert
-                  color={issueFeedback.type === 'success' ? 'buckram' : 'crimson'}
-                  variant="outline"
+                  color={
+                    issueFeedback.type === 'success' ? 'buckram' : 'crimson'
+                  }
+                  variant="light"
+                  icon={<CheckCircle2 size={16} />}
                 >
                   {issueFeedback.text}
                 </Alert>
@@ -171,15 +225,39 @@ export function CirculationDeskPage() {
 
               {selectedMember && (
                 <div className="lms-due-slip">
-                  <Text size="xs">
-                    Expires: {selectedMember.membershipExpiry}
-                  </Text>
-                  <Text size="xs" fw={600}>
-                    Active Loans: {selectedMember.activeLoanCount} / 5
-                    {selectedMember.activeLoanCount >= 5
-                      ? ' (Limit Reached)'
-                      : ''}
-                  </Text>
+                  <Group justify="space-between" mb={4}>
+                    <Group gap={6}>
+                      <UserCheck size={14} />
+                      <Text size="xs" fw={700}>
+                        {selectedMember.name}
+                      </Text>
+                    </Group>
+                    <Text size="xs">
+                      Expires: {selectedMember.membershipExpiry}
+                    </Text>
+                  </Group>
+                  <Group justify="space-between" mb={4}>
+                    <Text size="xs" fw={600}>
+                      Active Loans: {selectedMember.activeLoanCount} / 5
+                      {selectedMember.activeLoanCount >= 5
+                        ? ' (Limit Reached)'
+                        : ''}
+                    </Text>
+                    <Text size="xs" c="dimmed">
+                      Unpaid Fines: {selectedMember.unpaidFineTotal.toFixed(2)}{' '}
+                      EGP
+                    </Text>
+                  </Group>
+                  <Progress
+                    value={(selectedMember.activeLoanCount / 5) * 100}
+                    color={
+                      selectedMember.activeLoanCount >= 5
+                        ? 'crimson'
+                        : 'buckram'
+                    }
+                    size="xs"
+                    radius="xl"
+                  />
                 </div>
               )}
 
@@ -196,20 +274,46 @@ export function CirculationDeskPage() {
               />
 
               {selectedIssueCopy && (
-                <Stack gap={4}>
-                  <div>
-                    <SpineCallNumber location={selectedIssueCopy.shelfLocation} />{' '}
-                    <CopyStatusBadge status={selectedIssueCopy.status} />
-                  </div>
-                </Stack>
+                <Paper
+                  p="sm"
+                  style={{
+                    backgroundColor: 'var(--lms-surface-subtle)',
+                    border: '1px solid var(--lms-border)',
+                  }}
+                >
+                  <Group gap="md" wrap="nowrap">
+                    <BookCover
+                      isbn={selectedIssueCopy.isbn}
+                      title={selectedIssueCopy.title}
+                      size="sm"
+                    />
+                    <Stack gap={4}>
+                      <Text fw={700} size="sm">
+                        {selectedIssueCopy.title}
+                      </Text>
+                      <Group gap="xs">
+                        <SpineCallNumber
+                          location={selectedIssueCopy.shelfLocation}
+                        />
+                        <CopyStatusBadge status={selectedIssueCopy.status} />
+                      </Group>
+                    </Stack>
+                  </Group>
+                </Paper>
               )}
 
-              <Text size="xs" ff="monospace" c="dimmed">
-                Due Date Stamp: {dueDatePreview} (14 days)
-              </Text>
+              <Group justify="space-between" align="center">
+                <Group gap={6}>
+                  <Clock size={14} style={{ color: 'var(--lms-muted)' }} />
+                  <Text size="xs" ff="monospace" c="dimmed">
+                    Due Date Stamp: {dueDatePreview} (14 days)
+                  </Text>
+                </Group>
+              </Group>
 
               <Button
                 color="buckram"
+                size="md"
                 disabled={!selectedMemberId || !selectedIssueCopyId}
                 loading={issueMutation.isPending}
                 onClick={() =>
@@ -225,15 +329,40 @@ export function CirculationDeskPage() {
           </Paper>
         </Grid.Col>
 
+        {/* RETURN PANEL */}
         <Grid.Col span={{ base: 12, md: 6 }}>
-          <Paper className="lms-card" p="lg" radius="xs" h="100%">
+          <Paper className="lms-card" p="lg" h="100%">
             <Stack gap="md">
-              <Title order={3}>QUICK RETURN</Title>
+              <Group justify="space-between">
+                <Group gap="xs">
+                  <ThemeIcon
+                    size={36}
+                    radius="md"
+                    color="royal"
+                    variant="light"
+                  >
+                    <ArrowDownLeft size={18} />
+                  </ThemeIcon>
+                  <div>
+                    <Title order={4}>QUICK RETURN</Title>
+                    <Text size="xs" c="dimmed">
+                      Check in a returned copy & auto-calculate fines
+                    </Text>
+                  </div>
+                </Group>
+                <Badge variant="light" color="royal">
+                  Auto-Trigger
+                </Badge>
+              </Group>
+
+              <Divider />
 
               {returnFeedback && (
                 <Alert
-                  color={returnFeedback.type === 'success' ? 'buckram' : 'crimson'}
-                  variant="outline"
+                  color={
+                    returnFeedback.type === 'success' ? 'buckram' : 'crimson'
+                  }
+                  variant="light"
                 >
                   {returnFeedback.text}
                 </Alert>
@@ -253,38 +382,51 @@ export function CirculationDeskPage() {
 
               {selectedReturnCopy && (
                 <div className="lms-due-slip">
-                  <Text size="xs">
-                    Loaned to: {selectedReturnCopy.borrowerName}
-                  </Text>
-                  <Text
-                    size="xs"
-                    fw={600}
-                    c={
-                      (selectedReturnCopy.daysLate ?? 0) > 0
-                        ? 'crimson.6'
-                        : undefined
-                    }
-                  >
-                    Due Date: {selectedReturnCopy.dueDate}
-                    {(selectedReturnCopy.daysLate ?? 0) > 0
-                      ? ` (${selectedReturnCopy.daysLate} DAYS LATE)`
-                      : ' (On time)'}
-                  </Text>
-                  {(selectedReturnCopy.daysLate ?? 0) > 0 && (
-                    <Text size="xs" c="crimson.6" fw={600}>
-                      Accrued Fine:{' '}
-                      {Math.min(
-                        (selectedReturnCopy.daysLate ?? 0) * 5,
-                        100,
-                      ).toFixed(2)}{' '}
-                      EGP (Auto-applied)
-                    </Text>
-                  )}
+                  <Group gap="md" wrap="nowrap">
+                    <BookCover
+                      isbn={selectedReturnCopy.isbn}
+                      title={selectedReturnCopy.title}
+                      size="sm"
+                    />
+                    <Stack gap={2}>
+                      <Text fw={700} size="sm">
+                        {selectedReturnCopy.title}
+                      </Text>
+                      <Text size="xs">
+                        Loaned to: {selectedReturnCopy.borrowerName}
+                      </Text>
+                      <Text
+                        size="xs"
+                        fw={600}
+                        c={
+                          (selectedReturnCopy.daysLate ?? 0) > 0
+                            ? 'crimson.6'
+                            : undefined
+                        }
+                      >
+                        Due Date: {selectedReturnCopy.dueDate}
+                        {(selectedReturnCopy.daysLate ?? 0) > 0
+                          ? ` (${selectedReturnCopy.daysLate} DAYS LATE)`
+                          : ' (On time)'}
+                      </Text>
+                      {(selectedReturnCopy.daysLate ?? 0) > 0 && (
+                        <Text size="xs" c="crimson.6" fw={700}>
+                          Accrued Fine:{' '}
+                          {Math.min(
+                            (selectedReturnCopy.daysLate ?? 0) * 5,
+                            100,
+                          ).toFixed(2)}{' '}
+                          EGP (Auto-applied)
+                        </Text>
+                      )}
+                    </Stack>
+                  </Group>
                 </div>
               )}
 
               <Button
-                color="dark"
+                color="royal"
+                size="md"
                 disabled={!selectedReturnCopy?.activeLoanId}
                 loading={returnMutation.isPending}
                 onClick={() =>
@@ -295,22 +437,36 @@ export function CirculationDeskPage() {
                 Mark as returned
               </Button>
 
-              <div>
-                <Text size="xs" fw={700} mb={4}>
-                  RECENT DESK ACTIVITY
-                </Text>
+              <Divider my={4} />
+
+              <Box
+                p="sm"
+                style={{
+                  backgroundColor: 'var(--lms-surface-subtle)',
+                  borderRadius: 10,
+                  border: '1px solid var(--lms-border)',
+                }}
+              >
+                <Group gap={6} mb={6}>
+                  <History size={14} style={{ color: 'var(--lms-muted)' }} />
+                  <Text size="xs" fw={700}>
+                    RECENT DESK ACTIVITY
+                  </Text>
+                </Group>
                 {activityLog.length === 0 ? (
                   <Text size="xs" c="dimmed">
                     No circulation events in this session yet.
                   </Text>
                 ) : (
-                  activityLog.map((entry, idx) => (
-                    <Text key={idx} size="xs" ff="monospace">
-                      {entry}
-                    </Text>
-                  ))
+                  <Stack gap={4}>
+                    {activityLog.map((entry, idx) => (
+                      <Text key={idx} size="xs" ff="monospace">
+                        {entry}
+                      </Text>
+                    ))}
+                  </Stack>
                 )}
-              </div>
+              </Box>
             </Stack>
           </Paper>
         </Grid.Col>

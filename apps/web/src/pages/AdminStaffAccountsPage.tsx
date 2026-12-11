@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   Alert,
+  Avatar,
   Badge,
   Button,
   Group,
@@ -9,12 +10,14 @@ import {
   Select,
   Stack,
   Table,
+  Text,
   TextInput,
   Title,
 } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CreateStaffDto } from '@library-lms/shared';
+import { ShieldCheck, UserPlus } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 
 interface StaffAccountRow {
@@ -67,10 +70,23 @@ export function AdminStaffAccountsPage() {
   });
 
   return (
-    <Stack gap="md">
-      <Group justify="space-between">
-        <Title order={2}>Staff Accounts & Roles</Title>
-        <Button color="buckram" onClick={open}>
+    <Stack gap="lg">
+      <Group justify="space-between" align="flex-end" wrap="wrap">
+        <div>
+          <Badge color="crimson" variant="light" mb={4}>
+            ROLE-BASED ACCESS CONTROL
+          </Badge>
+          <Title order={2}>Staff Accounts & Roles</Title>
+          <Text size="sm" c="dimmed">
+            Provision librarian and administrator accounts and enforce active
+            session controls.
+          </Text>
+        </div>
+        <Button
+          color="buckram"
+          leftSection={<UserPlus size={16} />}
+          onClick={open}
+        >
           Add Staff Account
         </Button>
       </Group>
@@ -87,8 +103,9 @@ export function AdminStaffAccountsPage() {
         </Alert>
       )}
 
-      <Paper className="lms-card" p="md" radius="xs">
-        <Table striped>
+      <Paper className="lms-card" p={{ base: 'sm', sm: 'lg' }}>
+        <Table.ScrollContainer minWidth={660}>
+          <Table striped highlightOnHover verticalSpacing="sm">
           <Table.Thead>
             <Table.Tr>
               <Table.Th>Name</Table.Th>
@@ -102,19 +119,39 @@ export function AdminStaffAccountsPage() {
           <Table.Tbody>
             {(accountsQuery.data ?? []).map((acc) => (
               <Table.Tr key={acc.userId}>
-                <Table.Td fw={600}>{acc.staffName}</Table.Td>
+                <Table.Td>
+                  <Group gap="sm">
+                    <Avatar
+                      size={32}
+                      radius="xl"
+                      color={acc.role === 'admin' ? 'crimson' : 'buckram'}
+                    >
+                      {acc.staffName
+                        .split(' ')
+                        .map((n) => n[0])
+                        .join('')
+                        .slice(0, 2)}
+                    </Avatar>
+                    <Text fw={600} size="sm">
+                      {acc.staffName}
+                    </Text>
+                  </Group>
+                </Table.Td>
                 <Table.Td>{acc.jobRole}</Table.Td>
                 <Table.Td>{acc.email}</Table.Td>
                 <Table.Td>
-                  <Badge variant="outline" color="buckram" radius="xs">
+                  <Badge
+                    variant="light"
+                    color={acc.role === 'admin' ? 'crimson' : 'buckram'}
+                    leftSection={<ShieldCheck size={11} />}
+                  >
                     {acc.role.toUpperCase()}
                   </Badge>
                 </Table.Td>
                 <Table.Td>
                   <Badge
-                    variant="outline"
+                    variant="light"
                     color={acc.isActive ? 'buckram' : 'crimson'}
-                    radius="xs"
                   >
                     {acc.isActive ? 'Active' : 'Deactivated'}
                   </Badge>
@@ -122,7 +159,7 @@ export function AdminStaffAccountsPage() {
                 <Table.Td>
                   <Button
                     size="xs"
-                    variant="outline"
+                    variant="light"
                     color={acc.isActive ? 'crimson' : 'buckram'}
                     onClick={() => toggleActiveMutation.mutate(acc)}
                   >
@@ -133,6 +170,7 @@ export function AdminStaffAccountsPage() {
             ))}
           </Table.Tbody>
         </Table>
+        </Table.ScrollContainer>
       </Paper>
 
       <Modal opened={opened} onClose={close} title="Create Staff Account">
@@ -162,7 +200,9 @@ export function AdminStaffAccountsPage() {
               { value: 'admin', label: 'Admin' },
             ]}
             value={accountRole}
-            onChange={(val) => setAccountRole((val as 'staff' | 'admin') ?? 'staff')}
+            onChange={(val) =>
+              setAccountRole((val as 'staff' | 'admin') ?? 'staff')
+            }
           />
           <Button
             color="buckram"

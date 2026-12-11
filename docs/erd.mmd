@@ -1,26 +1,26 @@
 erDiagram
-    CATEGORY ||--o{ BOOK : "categorizes (1:N, Book total)"
-    PUBLISHER ||--o{ BOOK : "publishes (1:N, Book total)"
-    BOOK ||--|{ BOOK_AUTHOR : "written by (1:N, Book total)"
-    AUTHOR ||--o{ BOOK_AUTHOR : "writes (1:N, Author partial)"
-    BOOK ||--o{ COPY : "has physical (1:N, Copy total)"
-    BOOK ||--o{ RESERVATION : "reserved via (1:N, Reservation total)"
-    MEMBER ||--o{ RESERVATION : "places (1:N, Reservation total)"
-    MEMBER ||--o{ LOAN : "borrows (1:N, Loan total)"
-    COPY ||--o{ LOAN : "loaned in (1:N, Loan total)"
-    USER_ACCOUNT ||--o{ LOAN : "issues (1:N, Loan total)"
-    LOAN ||--o| FINE : "incurs (1:0..1, Fine total)"
-    MEMBER |o--o| USER_ACCOUNT : "authenticates via (0..1:0..1)"
+    category ||--o{ book : "categorizes (1:N, Book total)"
+    publisher ||--o{ book : "publishes (1:N, Book total)"
+    book ||--|{ book_author : "written by (1:N, Book total)"
+    author ||--o{ book_author : "writes (1:N, Author partial)"
+    book ||--o{ copy : "has physical (1:N, Copy total)"
+    book ||--o{ reservation : "reserved via (1:N, Reservation total)"
+    member ||--o{ reservation : "places (1:N, Reservation total)"
+    member ||--o{ loan : "borrows (1:N, Loan total)"
+    copy ||--o{ loan : "loaned in (1:N, Loan total)"
+    user_account ||--o{ loan : "issues (1:N, Loan total)"
+    loan ||--o| fine : "incurs (1:0..1, Fine total)"
+    member |o--o| user_account : "authenticates via (0..1:0..1)"
 
-    CATEGORY {
+    category {
         int category_id PK
         varchar name UK "NOT NULL"
     }
-    PUBLISHER {
+    publisher {
         int publisher_id PK
         varchar name "NOT NULL"
     }
-    BOOK {
+    book {
         int book_id PK
         varchar isbn UK "NOT NULL"
         varchar title "NOT NULL"
@@ -34,22 +34,22 @@ erDiagram
         varchar edition "Nullable"
         numeric rating "Nullable (0-5)"
     }
-    AUTHOR {
+    author {
         int author_id PK
         varchar name "NOT NULL"
         timestamptz deleted_at "Nullable (Soft Delete)"
     }
-    BOOK_AUTHOR {
+    book_author {
         int book_id PK, FK "ON DELETE CASCADE"
         int author_id PK, FK "ON DELETE CASCADE"
     }
-    COPY {
+    copy {
         int copy_id PK
         int book_id FK "NOT NULL"
         enum status "available | loaned | reserved | lost"
         timestamptz deleted_at "Nullable (Soft Delete)"
     }
-    MEMBER {
+    member {
         int member_id PK
         varchar name "NOT NULL"
         varchar phone
@@ -57,7 +57,7 @@ erDiagram
         date membership_expiry "CHECK > join_date"
         timestamptz deleted_at "Nullable (Soft Delete)"
     }
-    LOAN {
+    loan {
         int loan_id PK
         int copy_id FK "NOT NULL"
         int member_id FK "NOT NULL"
@@ -67,13 +67,13 @@ erDiagram
         date return_date "Nullable"
         int renewal_count "DEFAULT 0, CHECK <= 1"
     }
-    FINE {
+    fine {
         int fine_id PK
         int loan_id FK, UK "NOT NULL"
         numeric amount "NUMERIC(8,2) CHECK 0 to 100"
         boolean paid "DEFAULT false"
     }
-    RESERVATION {
+    reservation {
         int reservation_id PK
         int book_id FK "NOT NULL"
         int member_id FK "NOT NULL"
@@ -82,7 +82,7 @@ erDiagram
         timestamptz expires_at "Nullable (ready_at + 3 days)"
         enum status "queued | ready | fulfilled | expired | cancelled"
     }
-    USER_ACCOUNT {
+    user_account {
         int user_id PK
         varchar email UK "NOT NULL"
         varchar password_hash "NOT NULL (bcrypt)"

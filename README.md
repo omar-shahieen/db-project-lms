@@ -176,7 +176,6 @@ A **function** is a procedure you call. A **trigger** runs by itself when data c
 | File in `db/repeatable` | Name | What it does |
 | :--- | :--- | :--- |
 | `R__library_settings.sql` | `library_policy()` | Returns the loan, fine and hold limits |
-| | `library_info()` | Returns the library name |
 | `R__catalog.sql` | `available_books` (view) | Each title with its authors and copy counts |
 | | `trg_before_book_archive` | Stops archiving a title with copies on loan |
 | `R__membership.sql` | `trg_before_member_delete` | Stops deleting a member with books on loan |

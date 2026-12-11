@@ -7,10 +7,10 @@ import {
   Button,
   Container,
   Group,
+  Image,
   NavLink,
   Stack,
   Text,
-  ThemeIcon,
   Title,
   Tooltip,
 } from '@mantine/core';
@@ -34,7 +34,7 @@ import {
 import type React from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../lib/auth-context';
-import { useLibraryName } from '../lib/library';
+import { LIBRARY_NAME } from '@library-lms/shared';
 import { ColorSchemeToggle } from './ColorSchemeToggle';
 
 interface NavItem {
@@ -45,7 +45,6 @@ interface NavItem {
 }
 
 export function AppShellLayout() {
-  const libraryName = useLibraryName();
   const { user, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -229,15 +228,7 @@ export function AppShellLayout() {
               </ActionIcon>
             </Tooltip>
             <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
-              <ThemeIcon
-                size={36}
-                radius="md"
-                variant="gradient"
-                gradient={{ from: 'buckram.6', to: 'buckram.8', deg: 135 }}
-                style={{ flexShrink: 0 }}
-              >
-                <Library size={19} />
-              </ThemeIcon>
+              <Image src="/logo.png" alt="" w={40} h={40} style={{ flexShrink: 0 }} />
               <div style={{ minWidth: 0 }}>
                 <Title
                   order={4}
@@ -247,7 +238,7 @@ export function AppShellLayout() {
                     fontSize: 'clamp(0.95rem, 2vw, 1.1rem)',
                   }}
                 >
-                  {libraryName}
+                  {LIBRARY_NAME}
                 </Title>
               </div>
             </Group>
@@ -387,7 +378,7 @@ export function AppShellLayout() {
           </Stack>
           {!mini && (
             <Text size="xs" c="dimmed" px="sm" pb={4}>
-              {libraryName}
+              {LIBRARY_NAME}
             </Text>
           )}
         </Stack>

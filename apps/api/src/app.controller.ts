@@ -4,7 +4,7 @@ import {
   Inject,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import type { LibraryInfo, LibraryPolicy } from '@library-lms/shared';
+import type { LibraryPolicy } from '@library-lms/shared';
 import { Public } from './auth/roles.decorator';
 import { DatabaseService } from './database/database.module';
 
@@ -20,13 +20,6 @@ export class AppController {
       status: 'ok',
       health: '/api/health',
     };
-  }
-
-  @Public()
-  @Get('library')
-  async getLibrary(): Promise<LibraryInfo> {
-    const { rows } = await this.db.query<LibraryInfo>('SELECT name FROM library_info()');
-    return rows[0];
   }
 
   @Get('policy')

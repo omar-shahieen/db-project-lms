@@ -12,3 +12,5 @@ export const RESERVATION_STATUSES = [
   'cancelled',
 ] as const;
 export type ReservationStatus = (typeof RESERVATION_STATUSES)[number];
+
+export const LIBRARY_NAME = 'Suez Canal University Library';

@@ -1,12 +1,24 @@
 import { useState } from 'react';
-import { Alert, Button, Container, Paper, PasswordInput, Stack, Title } from '@mantine/core';
+import {
+  Alert,
+  Button,
+  Container,
+  Paper,
+  PasswordInput,
+  Stack,
+  Title,
+} from '@mantine/core';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { changePasswordSchema, LIMITS, type ChangePasswordDto } from '@library-lms/shared';
+import {
+  changePasswordSchema,
+  type ChangePasswordDto,
+} from '@library-lms/shared';
 import { useNavigate } from 'react-router';
-import { apiFetch } from '../lib/api';
-import { useAuth } from '../lib/auth-context';
+import { ApiError, apiFetch } from '../lib/api';
 import { homeForRole } from '../lib/roles';
+import { useAuth } from '../lib/auth-context';
+import { ColorSchemeToggle } from '../components/ColorSchemeToggle';
 
 export function ChangePasswordPage() {
   const navigate = useNavigate();
@@ -17,7 +29,9 @@ export function ChangePasswordPage() {
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
-  } = useForm<ChangePasswordDto>({ resolver: zodResolver(changePasswordSchema) });
+  } = useForm<ChangePasswordDto>({
+    resolver: zodResolver(changePasswordSchema),
+  });
 
   const onSubmit = async (values: ChangePasswordDto) => {
     setErrorMsg(null);
@@ -29,16 +43,26 @@ export function ChangePasswordPage() {
       await refetchUser();
       navigate(user ? homeForRole(user.role) : '/login');
     } catch (err) {
-      setErrorMsg((err as Error).message);
+      setErrorMsg(
+        err instanceof ApiError ? err.message : 'Failed to update password.',
+      );
     }
   };
 
   return (
-    <Container size={420} py={48}>
-      <Paper withBorder p="xl">
-        <Stack>
-          <Title order={2}>Change Password</Title>
-          {errorMsg && <Alert color="crimson">{errorMsg}</Alert>}
+    <>
+      <div style={{ position: 'fixed', top: 16, right: 16, zIndex: 20 }}>
+        <ColorSchemeToggle />
+      </div>
+    <Container size={440} py={60}>
+      <Paper className="lms-card" p="xl" radius="xs">
+        <Stack gap="md">
+          <Title order={2}>Update Password</Title>
+          {errorMsg && (
+            <Alert color="crimson" variant="outline">
+              {errorMsg}
+            </Alert>
+          )}
           <form onSubmit={handleSubmit(onSubmit)} noValidate>
             <Stack gap="sm">
               <PasswordInput
@@ -48,17 +72,18 @@ export function ChangePasswordPage() {
               />
               <PasswordInput
                 label="New Password"
-                description={`Minimum ${LIMITS.passwordMinLength} characters`}
+                description="Minimum 8 characters"
                 error={errors.newPassword?.message}
                 {...register('newPassword')}
               />
-              <Button type="submit" loading={isSubmitting}>
-                Save
+              <Button type="submit" color="buckram" loading={isSubmitting}>
+                Save New Password
               </Button>
             </Stack>
           </form>
         </Stack>
       </Paper>
     </Container>
+    </>
   );
 }

@@ -1,54 +1,35 @@
 import { Button, Paper, SimpleGrid, Stack, Text } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import dayjs from 'dayjs';
-import type { MemberRecord, UserProfile } from '@library-lms/shared';
+import type { UserProfile } from '@library-lms/shared';
 import { Link } from 'react-router';
 import { PageHeader } from '../components/ui';
 import { apiFetch } from '../lib/api';
+import { MemberProfilePage } from './MemberProfilePage';
 import { useAuth } from '../lib/auth-context';
-import { usePolicy } from '../lib/policy';
 
 export function ProfilePage() {
   const { user } = useAuth();
-  const policy = usePolicy();
+  // Members get their library card; staff and admins see their account details
+  return user?.memberId ? <MemberProfilePage /> : <StaffProfile />;
+}
 
+function StaffProfile() {
+  const { user } = useAuth();
   const profileQuery = useQuery({
     queryKey: ['profile', user?.userId],
     queryFn: () => apiFetch<UserProfile>('/api/auth/profile'),
   });
-  // Only members have a membership record
-  const memberQuery = useQuery({
-    queryKey: ['member', user?.memberId],
-    enabled: Boolean(user?.memberId),
-    queryFn: () => apiFetch<MemberRecord>(`/api/members/${user!.memberId}`),
-  });
-
   const profile = profileQuery.data;
-  const member = memberQuery.data;
-
-  const details: [string, string | number][] = profile
+  const details: [string, string][] = profile
     ? [
         ['Name', profile.name],
         ['Email', profile.email],
         ['Role', profile.role],
+        ['Job title', profile.jobTitle ?? '—'],
+        ['Account created', dayjs(profile.createdAt).format('YYYY-MM-DD')],
       ]
     : [];
-  if (member) {
-    const expired = member.membershipExpiry < dayjs().format('YYYY-MM-DD');
-    details.push(
-      ['Member ID', member.memberId],
-      ['Phone', member.phone ?? '—'],
-      ['Member since', member.joinDate],
-      ['Membership expires', `${member.membershipExpiry}${expired ? ' (expired)' : ''}`],
-      ['Active loans', `${member.activeLoanCount} / ${policy?.maxActiveLoans ?? '…'}`],
-      ['Unpaid fines', `${member.unpaidFineTotal.toFixed(2)} EGP`],
-    );
-  } else if (profile && !user?.memberId) {
-    details.push(
-      ['Job title', profile.jobTitle ?? '—'],
-      ['Account created', dayjs(profile.createdAt).format('YYYY-MM-DD')],
-    );
-  }
 
   return (
     <Stack>
@@ -57,7 +38,7 @@ export function ProfilePage() {
           Change password
         </Button>
       </PageHeader>
-      {profileQuery.isError || memberQuery.isError ? (
+      {profileQuery.isError ? (
         <Text>Unable to load your profile.</Text>
       ) : (
         <Paper withBorder p="lg">

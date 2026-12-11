@@ -1,6 +1,6 @@
 erDiagram
-    CATEGORY ||--|{ BOOK : "categorizes (1:N, Book total)"
-    PUBLISHER ||--|{ BOOK : "publishes (1:N, Book total)"
+    CATEGORY ||--o{ BOOK : "categorizes (1:N, Book total)"
+    PUBLISHER ||--o{ BOOK : "publishes (1:N, Book total)"
     BOOK ||--|{ BOOK_AUTHOR : "written by (1:N, Book total)"
     AUTHOR ||--o{ BOOK_AUTHOR : "writes (1:N, Author partial)"
     BOOK ||--o{ COPY : "has physical (1:N, Copy total)"
@@ -10,7 +10,7 @@ erDiagram
     COPY ||--o{ LOAN : "loaned in (1:N, Loan total)"
     USER_ACCOUNT ||--o{ LOAN : "issues (1:N, Loan total)"
     LOAN ||--o| FINE : "incurs (1:0..1, Fine total)"
-    MEMBER ||--o| USER_ACCOUNT : "authenticates via (1:0..1)"
+    MEMBER |o--o| USER_ACCOUNT : "authenticates via (0..1:0..1)"
 
     CATEGORY {
         int category_id PK
@@ -70,7 +70,7 @@ erDiagram
     FINE {
         int fine_id PK
         int loan_id FK, UK "NOT NULL"
-        numeric amount "NUMERIC(8,2) CHECK >= 0"
+        numeric amount "NUMERIC(8,2) CHECK 0 to 100"
         boolean paid "DEFAULT false"
     }
     RESERVATION {

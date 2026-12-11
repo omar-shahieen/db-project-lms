@@ -3,37 +3,49 @@ import {
   Badge,
   Button,
   Checkbox,
+  Divider,
+  Grid,
   Group,
   Paper,
+  SegmentedControl,
   Select,
-  SimpleGrid,
   Stack,
+  Table,
   Text,
   TextInput,
+  Title,
 } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { useQuery } from '@tanstack/react-query';
 import type { BookSummary } from '@library-lms/shared';
-import { Search } from 'lucide-react';
+import {
+  BookmarkPlus,
+  BookOpen,
+  LayoutGrid,
+  List,
+  Search,
+  Star,
+} from 'lucide-react';
 import { Link } from 'react-router';
 import { BookCover } from '../components/BookCover';
-import { PageHeader } from '../components/ui';
 import { apiFetch } from '../lib/api';
-import { useAuth } from '../lib/auth-context';
 import { useReserve } from '../lib/use-reserve';
+import { useAuth } from '../lib/auth-context';
 
 export function CatalogPage() {
   const { user } = useAuth();
-  const reserve = useReserve();
   const [search, setSearch] = useState('');
   const [debounced] = useDebouncedValue(search, 250);
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [availableOnly, setAvailableOnly] = useState(false);
+  const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
 
   const metaQuery = useQuery({
     queryKey: ['books', 'meta'],
     queryFn: () =>
-      apiFetch<{ categories: { categoryId: number; name: string }[] }>('/api/books/meta'),
+      apiFetch<{
+        categories: { categoryId: number; name: string }[];
+      }>('/api/books/meta'),
   });
 
   const booksQuery = useQuery({
@@ -43,73 +55,354 @@ export function CatalogPage() {
       if (debounced) params.set('q', debounced);
       if (categoryId) params.set('categoryId', categoryId);
       if (availableOnly) params.set('availableOnly', 'true');
-      return apiFetch<BookSummary[]>(`/api/books?${params}`);
+      return apiFetch<BookSummary[]>(`/api/books?${params.toString()}`);
     },
   });
 
-  return (
-    <Stack>
-      <PageHeader title="Catalog" />
+  const reserveMutation = useReserve();
 
-      <Group>
-        <TextInput
-          aria-label="Search books"
-          placeholder="Search title, author or ISBN"
-          leftSection={<Search size={16} />}
-          value={search}
-          onChange={(e) => setSearch(e.currentTarget.value)}
-          flex="1 1 220px"
-        />
-        <Select
-          aria-label="Category"
-          placeholder="All categories"
-          clearable
-          data={(metaQuery.data?.categories ?? []).map((c) => ({
-            value: String(c.categoryId),
-            label: c.name,
-          }))}
-          value={categoryId}
-          onChange={setCategoryId}
-        />
-        <Checkbox
-          label="Available only"
-          checked={availableOnly}
-          onChange={(e) => setAvailableOnly(e.currentTarget.checked)}
-        />
+  const categories = metaQuery.data?.categories ?? [];
+  const categoryOptions = categories.map((c) => ({
+    value: String(c.categoryId),
+    label: c.name,
+  }));
+
+  const books = booksQuery.data ?? [];
+
+  return (
+    <Stack gap="lg">
+      <Group justify="space-between" align="flex-end" wrap="wrap">
+        <div>
+          <Title order={2}>Library Catalog</Title>
+          <Text size="sm" c="dimmed" className="lms-prose">
+            Search by title, author, or ISBN. Titles with zero available copies
+            can be reserved for pickup.
+          </Text>
+        </div>
+        <Badge variant="light" color="buckram" size="md">
+          {books.length} Titles
+        </Badge>
       </Group>
 
-      <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
-        {(booksQuery.data ?? []).map((book) => (
-          <Paper key={book.bookId} withBorder p="md">
-            <Group align="flex-start" wrap="nowrap">
-              <Link to={`/books/${book.bookId}`}>
-                <BookCover isbn={book.isbn} title={book.title} />
-              </Link>
-              <Stack gap={6} align="flex-start" miw={0}>
-                <Text component={Link} to={`/books/${book.bookId}`} fw={700} c="inherit" lineClamp={2}>
-                  {book.title}
-                </Text>
-                <Text size="sm" c="dimmed" lineClamp={1}>
-                  {book.authors}
-                </Text>
-                <Badge variant="light" color={book.availableCopies > 0 ? 'buckram' : 'brass'}>
-                  {book.availableCopies} of {book.totalCopies} available
-                </Badge>
-                {user?.role === 'member' && book.availableCopies === 0 && (
-                  <Button
-                    size="xs"
-                    color="brass"
-                    loading={reserve.isPending}
-                    onClick={() => reserve.mutate(book.bookId)}
-                  >
-                    Reserve
-                  </Button>
-                )}
-              </Stack>
+      {/* Search & Filter Toolbar */}
+      <Paper className="lms-card" p="md">
+        <Stack gap="sm">
+          <Group align="flex-end" justify="space-between" wrap="wrap" gap="sm">
+            <TextInput
+              label="Find a book"
+              placeholder="Title, author, or ISBN..."
+              leftSection={<Search size={16} />}
+              value={search}
+              onChange={(e) => setSearch(e.currentTarget.value)}
+              w={{ base: '100%', sm: 'auto' }}
+              style={{ flex: '1 1 220px' }}
+            />
+            <Select
+              label="Category"
+              placeholder="All categories"
+              clearable
+              data={categoryOptions}
+              value={categoryId}
+              onChange={setCategoryId}
+              w={{ base: '100%', xs: '48%', sm: 210 }}
+            />
+            <Group justify="space-between" w={{ base: '100%', sm: 'auto' }} gap="md">
+              <Checkbox
+                label="Available only"
+                checked={availableOnly}
+                onChange={(e) => setAvailableOnly(e.currentTarget.checked)}
+              />
+              <SegmentedControl
+                value={viewMode}
+                onChange={(val) => setViewMode(val as 'grid' | 'table')}
+                data={[
+                  {
+                    value: 'grid',
+                    label: (
+                      <Group gap={6} wrap="nowrap">
+                        <LayoutGrid size={14} />
+                        <span>Covers</span>
+                      </Group>
+                    ),
+                  },
+                  {
+                    value: 'table',
+                    label: (
+                      <Group gap={6} wrap="nowrap">
+                        <List size={14} />
+                        <span>Table</span>
+                      </Group>
+                    ),
+                  },
+                ]}
+              />
             </Group>
-          </Paper>
-        ))}
-      </SimpleGrid>
+          </Group>
+
+          {/* Quick Category Pills */}
+          {categories.length > 0 && (
+            <Group gap={6} wrap="wrap">
+              <Button
+                size="compact-xs"
+                variant={categoryId === null ? 'filled' : 'subtle'}
+                color={categoryId === null ? 'buckram' : 'gray'}
+                radius="xl"
+                onClick={() => setCategoryId(null)}
+              >
+                All Subjects
+              </Button>
+              {categories.map((cat) => {
+                const active = categoryId === String(cat.categoryId);
+                return (
+                  <Button
+                    key={cat.categoryId}
+                    size="compact-xs"
+                    variant={active ? 'filled' : 'light'}
+                    color={active ? 'buckram' : 'gray'}
+                    radius="xl"
+                    onClick={() =>
+                      setCategoryId(active ? null : String(cat.categoryId))
+                    }
+                  >
+                    {cat.name}
+                  </Button>
+                );
+              })}
+            </Group>
+          )}
+        </Stack>
+      </Paper>
+
+      {/* Visual Book Cover Grid View */}
+      {viewMode === 'grid' ? (
+        <Grid gap="lg">
+          {books.map((book) => {
+            const isAvailable = book.availableCopies > 0;
+            return (
+              <Grid.Col
+                key={book.bookId}
+                span={{ base: 12, sm: 6, lg: 4 }}
+              >
+                <Paper
+                  className="lms-card-interactive"
+                  p="md"
+                  h="100%"
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <div>
+                    <Group align="flex-start" wrap="nowrap" gap="md">
+                      <Link
+                        to={`/books/${book.bookId}`}
+                        style={{ textDecoration: 'none' }}
+                      >
+                        <BookCover
+                          isbn={book.isbn}
+                          title={book.title}
+                          authors={book.authors}
+                          size="md"
+                        />
+                      </Link>
+
+                      <Stack gap={6} style={{ flex: 1, minWidth: 0 }}>
+                        <Group justify="space-between" gap={4} wrap="wrap">
+                          <Badge
+                            size="xs"
+                            variant="light"
+                            color="buckram"
+                            radius="sm"
+                          >
+                            {book.categoryName}
+                          </Badge>
+                          {book.rating !== null && (
+                          <Group gap={3}>
+                            <Star
+                              size={12}
+                              fill="currentColor"
+                              style={{ color: 'var(--lms-amber)' }}
+                            />
+                            <Text size="xs" fw={700}>
+                              {book.rating.toFixed(1)}
+                            </Text>
+                          </Group>
+                          )}
+                        </Group>
+
+                        <Text
+                          component={Link}
+                          to={`/books/${book.bookId}`}
+                          fw={700}
+                          size="md"
+                          lineClamp={2}
+                          style={{
+                            color: 'var(--lms-ink)',
+                            textDecoration: 'none',
+                            lineHeight: 1.3,
+                          }}
+                        >
+                          {book.title}
+                        </Text>
+
+                        <Text size="xs" c="dimmed" lineClamp={1} fw={500}>
+                          {book.authors}
+                        </Text>
+
+                        <Group gap={6} mt={2}>
+                          <Text size="xs" c="dimmed">
+                            {book.publicationYear ?? '—'}
+                            {book.pageCount ? ` · ${book.pageCount}p` : ''}
+                          </Text>
+                        </Group>
+                      </Stack>
+                    </Group>
+
+                    <Text
+                      size="xs"
+                      c="dimmed"
+                      lineClamp={2}
+                      mt="sm"
+                      style={{ lineHeight: 1.5 }}
+                    >
+                      {book.description}
+                    </Text>
+                  </div>
+
+                  <div>
+                    <Divider my="sm" color="var(--lms-border)" />
+                    <Group justify="space-between" align="center">
+                      {isAvailable ? (
+                        <Badge color="buckram" variant="light" radius="sm">
+                          ● {book.availableCopies} of {book.totalCopies}{' '}
+                          Available
+                        </Badge>
+                      ) : (
+                        <Badge color="brass" variant="light" radius="sm">
+                          ↗ 0 of {book.totalCopies} All Loaned
+                        </Badge>
+                      )}
+
+                      <Group gap="xs">
+                        <Button
+                          component={Link}
+                          to={`/books/${book.bookId}`}
+                          size="xs"
+                          variant="light"
+                          color="buckram"
+                          leftSection={<BookOpen size={14} />}
+                        >
+                          View
+                        </Button>
+                        {user?.role === 'member' &&
+                          book.availableCopies === 0 && (
+                            <Button
+                              size="xs"
+                              color="brass"
+                              leftSection={<BookmarkPlus size={14} />}
+                              loading={reserveMutation.isPending}
+                              onClick={() =>
+                                reserveMutation.mutate(book.bookId)
+                              }
+                            >
+                              Reserve title
+                            </Button>
+                          )}
+                      </Group>
+                    </Group>
+                  </div>
+                </Paper>
+              </Grid.Col>
+            );
+          })}
+        </Grid>
+      ) : (
+        <Paper className="lms-card" p={{ base: 'sm', sm: 'md' }}>
+          <Table.ScrollContainer minWidth={720}>
+            <Table striped highlightOnHover verticalSpacing="sm">
+              <Table.Thead>
+              <Table.Tr>
+                <Table.Th>Cover</Table.Th>
+                <Table.Th>Title & Authors</Table.Th>
+                <Table.Th>Category</Table.Th>
+                <Table.Th>Year</Table.Th>
+                <Table.Th>Availability</Table.Th>
+                <Table.Th>Action</Table.Th>
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {books.map((book) => (
+                <Table.Tr key={book.bookId}>
+                  <Table.Td w={60}>
+                    <BookCover
+                      isbn={book.isbn}
+                      title={book.title}
+                      authors={book.authors}
+                      size="xs"
+                    />
+                  </Table.Td>
+                  <Table.Td>
+                    <Text fw={600} size="sm">
+                      {book.title}
+                    </Text>
+                    <Text size="xs" c="dimmed">
+                      {book.authors} ·{' '}
+                      <span style={{ fontFamily: 'JetBrains Mono' }}>
+                        {book.isbn}
+                      </span>
+                    </Text>
+                  </Table.Td>
+                  <Table.Td>
+                    <Badge variant="light" color="buckram" size="sm">
+                      {book.categoryName}
+                    </Badge>
+                  </Table.Td>
+                  <Table.Td>
+                    <Text size="sm">{book.publicationYear ?? '—'}</Text>
+                  </Table.Td>
+                  <Table.Td>
+                    {book.availableCopies > 0 ? (
+                      <Badge color="buckram" variant="light" radius="sm">
+                        ● {book.availableCopies} of {book.totalCopies} Available
+                      </Badge>
+                    ) : (
+                      <Badge color="brass" variant="light" radius="sm">
+                        ↗ 0 of {book.totalCopies} All Loaned
+                      </Badge>
+                    )}
+                  </Table.Td>
+                  <Table.Td>
+                    <Group gap="xs">
+                      <Button
+                        component={Link}
+                        to={`/books/${book.bookId}`}
+                        size="xs"
+                        variant="light"
+                        color="buckram"
+                      >
+                        View
+                      </Button>
+                      {user?.role === 'member' &&
+                        book.availableCopies === 0 && (
+                          <Button
+                            size="xs"
+                            color="brass"
+                            loading={reserveMutation.isPending}
+                            onClick={() => reserveMutation.mutate(book.bookId)}
+                          >
+                            Reserve title
+                          </Button>
+                        )}
+                    </Group>
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+          </Table.ScrollContainer>
+        </Paper>
+      )}
     </Stack>
   );
 }

@@ -17,6 +17,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FineRecord } from '@library-lms/shared';
 import { CheckCircle2, Coins, CreditCard, ShieldAlert } from 'lucide-react';
 import { apiFetch } from '../lib/api';
+import { notifyError } from '../lib/notify';
 import { usePolicy } from '../lib/policy';
 import { useAuth } from '../lib/auth-context';
 
@@ -42,6 +43,7 @@ export function StaffFinesPage() {
       });
       queryClient.invalidateQueries({ queryKey: ['fines'] });
     },
+    onError: notifyError,
   });
 
   const waiveMutation = useMutation({
@@ -58,6 +60,7 @@ export function StaffFinesPage() {
       });
       queryClient.invalidateQueries({ queryKey: ['fines'] });
     },
+    onError: notifyError,
   });
 
   const fines = finesQuery.data ?? [];

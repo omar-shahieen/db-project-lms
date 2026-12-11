@@ -20,6 +20,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CreateStaffDto } from '@library-lms/shared';
 import { ShieldCheck, UserPlus } from 'lucide-react';
 import { apiFetch } from '../lib/api';
+import { notifyError } from '../lib/notify';
 
 interface StaffAccountRow {
   userId: number;
@@ -58,6 +59,7 @@ export function AdminStaffAccountsPage() {
       close();
       queryClient.invalidateQueries({ queryKey: ['admin', 'accounts'] });
     },
+    onError: notifyError,
   });
 
   const toggleActiveMutation = useMutation({
@@ -69,6 +71,7 @@ export function AdminStaffAccountsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'accounts'] });
     },
+    onError: notifyError,
   });
 
   return (

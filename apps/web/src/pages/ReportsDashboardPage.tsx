@@ -493,7 +493,7 @@ export function ReportsDashboardPage() {
                       </Text>
                     </Group>
                     <Text size="xs" fw={700}>
-                      2 copies
+                      {dash.summary.reservedCopies + dash.summary.lostCopies} copies
                     </Text>
                   </Group>
                 </Stack>

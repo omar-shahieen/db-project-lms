@@ -180,6 +180,15 @@ export function AppShellLayout() {
     );
   }
 
+  if (user && user.role !== 'member') {
+    navLinks.push({
+      to: '/profile',
+      label: 'My Profile',
+      description: 'Account & password',
+      icon: <UserCircle size={18} />,
+    });
+  }
+
   const initials = (user?.displayName ?? 'U')
     .split(' ')
     .map((p) => p[0])

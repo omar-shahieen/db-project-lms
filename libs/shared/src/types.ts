@@ -53,10 +53,6 @@ export interface LibraryPolicy {
   membershipTermMonths: number;
 }
 
-export interface LibraryInfo {
-  name: string;
-}
-
 export interface BookCopy {
   copyId: number;
   bookId: number;

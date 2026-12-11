@@ -337,3 +337,18 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Sign-in banner: dark mode uses one green hue so it sits calmly on the dark page */
+.lms-signin-banner {
+  background:
+    radial-gradient(circle at 100% 0%, rgba(94, 168, 131, 0.35) 0%, transparent 45%),
+    radial-gradient(circle at 0% 100%, rgba(251, 191, 36, 0.16) 0%, transparent 40%),
+    linear-gradient(155deg, #0f172a 0%, #132e24 50%, #1e4d38 100%);
+}
+
+[data-mantine-color-scheme='dark'] .lms-signin-banner {
+  background:
+    radial-gradient(circle at 50% 18%, rgba(94, 196, 149, 0.14) 0%, transparent 55%),
+    linear-gradient(165deg, #1d3b2f 0%, #172f26 55%, #12241d 100%);
+  border-right: 1px solid var(--lms-border-strong);
+}

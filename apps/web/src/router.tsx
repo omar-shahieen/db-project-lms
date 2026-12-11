@@ -1,9 +1,7 @@
-import { useEffect } from 'react';
 import { Navigate, Outlet, Route, Routes } from 'react-router';
 import type { AccountRole } from '@library-lms/shared';
 import { AppShellLayout } from './components/AppShellLayout';
 import { useAuth } from './lib/auth-context';
-import { useLibraryName } from './lib/library';
 import { homeForRole } from './lib/roles';
 import { AdminStaffAccountsPage } from './pages/AdminStaffAccountsPage';
 import { BookDetailPage } from './pages/BookDetailPage';
@@ -36,11 +34,6 @@ function HomeRedirect() {
 }
 
 export function AppRouter() {
-  const libraryName = useLibraryName();
-  useEffect(() => {
-    if (libraryName) document.title = libraryName;
-  }, [libraryName]);
-
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />

@@ -303,7 +303,7 @@ export function BookDetailPage() {
           <Table striped highlightOnHover verticalSpacing="sm">
             <Table.Thead>
               <Table.Tr>
-                <Table.Th>Copy Barcode ID</Table.Th>
+                {isStaff && <Table.Th>Copy Barcode ID</Table.Th>}
                 <Table.Th>Circulation Status</Table.Th>
                 <Table.Th>Loan Policy</Table.Th>
                 {isStaff && <Table.Th>Action</Table.Th>}
@@ -312,9 +312,11 @@ export function BookDetailPage() {
             <Table.Tbody>
               {book.copies.map((cp) => (
                 <Table.Tr key={cp.copyId}>
-                  <Table.Td fw={700} ff="monospace">
-                    #{cp.copyId}
-                  </Table.Td>
+                  {isStaff && (
+                    <Table.Td fw={700} ff="monospace">
+                      #{cp.copyId}
+                    </Table.Td>
+                  )}
                   <Table.Td>
                     <CopyStatusBadge status={cp.status} />
                   </Table.Td>

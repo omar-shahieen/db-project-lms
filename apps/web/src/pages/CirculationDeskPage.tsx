@@ -91,6 +91,7 @@ export function CirculationDeskPage() {
         ...prev.slice(0, 7),
       ]);
       setSelectedIssueCopyId(null);
+      queryClient.invalidateQueries({ queryKey: ['reservations'] });
       queryClient.invalidateQueries({ queryKey: ['copies'] });
       queryClient.invalidateQueries({ queryKey: ['members'] });
       queryClient.invalidateQueries({ queryKey: ['loans'] });
@@ -122,6 +123,7 @@ export function CirculationDeskPage() {
         ...prev.slice(0, 7),
       ]);
       setSelectedReturnCopyId(null);
+      queryClient.invalidateQueries({ queryKey: ['reservations'] });
       queryClient.invalidateQueries({ queryKey: ['copies'] });
       queryClient.invalidateQueries({ queryKey: ['members'] });
       queryClient.invalidateQueries({ queryKey: ['loans'] });

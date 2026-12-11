@@ -53,11 +53,6 @@ describe('LMS REST API E2E', () => {
     expect(healthRes.body.database).toBe('up');
   });
 
-  it('0c. Library name is public and comes from the database', async () => {
-    const res = await request(app.getHttpServer()).get('/api/library').expect(200);
-    expect(res.body.name).toBeTruthy();
-  });
-
   it('0a. Every role can read its own profile', async () => {
     await request(app.getHttpServer()).get('/api/auth/profile').expect(401);
 

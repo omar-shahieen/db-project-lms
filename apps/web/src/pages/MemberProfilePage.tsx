@@ -6,6 +6,7 @@ import {
   Divider,
   Grid,
   Group,
+  Image,
   Paper,
   Progress,
   Stack,
@@ -17,20 +18,18 @@ import type { MemberRecord } from '@library-lms/shared';
 import {
   Calendar,
   KeyRound,
-  Library,
   Mail,
   Phone,
   ShieldCheck,
 } from 'lucide-react';
 import { Link } from 'react-router';
 import { apiFetch } from '../lib/api';
-import { useLibraryName } from '../lib/library';
+import { LIBRARY_NAME } from '@library-lms/shared';
 import { usePolicy } from '../lib/policy';
 import { useAuth } from '../lib/auth-context';
 
 export function MemberProfilePage() {
   const { user } = useAuth();
-  const libraryName = useLibraryName();
   const maxLoans = usePolicy()?.maxActiveLoans;
 
   const memberQuery = useQuery({
@@ -184,9 +183,9 @@ export function MemberProfilePage() {
             >
               <Group justify="space-between">
                 <Group gap="xs">
-                  <Library size={20} style={{ color: 'var(--lms-hero-accent)' }} />
+                  <Image src="/logo.png" alt="" w={36} h={36} />
                   <Text fw={700} size="sm">
-                    {libraryName.toUpperCase()}
+                    {LIBRARY_NAME.toUpperCase()}
                   </Text>
                 </Group>
                 <Badge color="buckram.5" variant="filled">

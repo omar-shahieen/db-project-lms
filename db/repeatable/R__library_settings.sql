@@ -1,5 +1,5 @@
 -- ============================================================================
--- Library settings: the single source for policy numbers and public details.
+-- Library settings: the single source for policy numbers.
 -- ============================================================================
 
 -- Circulation policy: the single source for every loan, fine and hold limit
@@ -20,13 +20,4 @@ LANGUAGE sql
 STABLE
 AS $$
     SELECT 14, 14, 5, 1, 5.00, 100.00, 3, 12;
-$$;
-
--- Public details of the library, shown before sign-in
-CREATE OR REPLACE FUNCTION library_info()
-RETURNS TABLE (name TEXT)
-LANGUAGE sql
-STABLE
-AS $$
-    SELECT 'Suez Canal University Library'::TEXT;
 $$;

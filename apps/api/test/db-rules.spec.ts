@@ -118,7 +118,7 @@ describe('PostgreSQL Business Rules, Triggers & Constraints', () => {
   it('7. CHECK constraints reject due_date <= loan_date and Fine.amount < 0', async () => {
     await expect(
       pool.query(
-        `INSERT INTO loan (copy_id, member_id, staff_id, loan_date, due_date)
+        `INSERT INTO loan (copy_id, member_id, issued_by, loan_date, due_date)
          VALUES (18, 10, 1, '2026-11-17', '2026-11-17')`,
       ),
     ).rejects.toMatchObject({ code: '23514' });
@@ -128,5 +128,85 @@ describe('PostgreSQL Business Rules, Triggers & Constraints', () => {
         `INSERT INTO fine (loan_id, amount, paid) VALUES (1, -5.00, FALSE)`,
       ),
     ).rejects.toMatchObject({ code: '23514' });
+  });
+
+  // Reservation 3 is the ready hold on Book 3, which holds Copy 6
+  const copy6 = async () =>
+    (await pool.query(`SELECT status FROM copy WHERE copy_id = 6`)).rows[0]
+      .status;
+
+  it('8. Cancelling a ready hold passes the copy to the next in line, or frees it', async () => {
+    await pool.query(
+      `INSERT INTO reservation (book_id, member_id) VALUES (3, 10)`,
+    );
+
+    await pool.query(`DELETE FROM reservation WHERE reservation_id = 3`);
+    expect(await copy6()).toBe('reserved');
+
+    await pool.query(
+      `DELETE FROM reservation WHERE book_id = 3 AND status = 'ready'`,
+    );
+    expect(await copy6()).toBe('available');
+  });
+
+  it('9. expire_holds() expires an overdue ready hold and frees its copy', async () => {
+    await pool.query(
+      `UPDATE reservation SET expires_at = NOW() - INTERVAL '1 minute' WHERE reservation_id = 3`,
+    );
+    await pool.query(`SELECT expire_holds()`);
+
+    const res = await pool.query(
+      `SELECT status FROM reservation WHERE reservation_id = 3`,
+    );
+    expect(res.rows[0].status).toBe('expired');
+    expect(await copy6()).toBe('available');
+  });
+
+  it('Each member with a ready hold can collect, whatever the queue order', async () => {
+    // Member 4's hold on Book 3 holds Copy 6; member 10 queues behind them
+    await pool.query(
+      `UPDATE reservation SET expires_at = NOW() + INTERVAL '1 day' WHERE reservation_id = 3`,
+    );
+    await pool.query(
+      `INSERT INTO reservation (book_id, member_id) VALUES (3, 10)`,
+    );
+    // Returning Copy 5 (loan 17) makes member 10's hold ready too
+    await pool.query(
+      `UPDATE loan SET return_date = CURRENT_DATE WHERE loan_id = 17`,
+    );
+
+    // The later member arrives first
+    await pool.query(`SELECT issue_loan(10, 5, 1, CURRENT_DATE)`);
+    await pool.query(`SELECT issue_loan(4, 6, 1, CURRENT_DATE)`);
+
+    const holds = await pool.query(
+      `SELECT status FROM reservation WHERE book_id = 3`,
+    );
+    expect(holds.rows).toEqual([
+      { status: 'fulfilled' },
+      { status: 'fulfilled' },
+    ]);
+  });
+
+  it('A title or member with books on loan cannot be deleted', async () => {
+    await expect(
+      pool.query('UPDATE book SET deleted_at = NOW() WHERE book_id = 1'),
+    ).rejects.toMatchObject({ code: 'P0007' });
+    await expect(
+      pool.query('UPDATE member SET deleted_at = NOW() WHERE member_id = 1'),
+    ).rejects.toMatchObject({ code: 'P0007' });
+  });
+
+  it('A member cannot hold the same title twice, but can again after cancelling', async () => {
+    // Book 9 has no available copy and no hold from member 10
+    await pool.query('SELECT place_reservation(9, 10)');
+    await expect(pool.query('SELECT place_reservation(9, 10)')).rejects.toMatchObject({
+      code: 'P0006',
+    });
+
+    await pool.query(
+      `UPDATE reservation SET status = 'cancelled' WHERE book_id = 9 AND member_id = 10`,
+    );
+    await expect(pool.query('SELECT place_reservation(9, 10)')).resolves.toBeDefined();
   });
 });

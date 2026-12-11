@@ -10,7 +10,7 @@
 
 ---
 
-## Tables (12 Normalized Entities)
+## Tables (11 Normalized Entities)
 
 ### 1. `category`
 | Column | Type | Constraints | Description |
@@ -41,6 +41,11 @@
 | `category_id` | `INTEGER` | `NOT NULL REFERENCES category(category_id) ON UPDATE CASCADE` | Category FK |
 | `publisher_id` | `INTEGER` | `NOT NULL REFERENCES publisher(publisher_id) ON UPDATE CASCADE` | Publisher FK |
 | `deleted_at` | `TIMESTAMPTZ` | Nullable | Soft-delete timestamp |
+| `description` | `TEXT` | Nullable | Catalog synopsis |
+| `page_count` | `INTEGER` | `CHECK (page_count > 0)` | Number of pages |
+| `language` | `VARCHAR(50)` | Nullable | Language of this edition |
+| `edition` | `VARCHAR(100)` | Nullable | Edition label |
+| `rating` | `NUMERIC(2,1)` | `CHECK (rating BETWEEN 0 AND 5)` | Display rating out of 5 |
 
 ### 5. `book_author`
 | Column | Type | Constraints | Description |
@@ -53,7 +58,6 @@
 | :--- | :--- | :--- | :--- |
 | `copy_id` | `INTEGER` | `GENERATED ALWAYS AS IDENTITY PRIMARY KEY` | Physical copy ID |
 | `book_id` | `INTEGER` | `NOT NULL REFERENCES book(book_id) ON UPDATE CASCADE` | Title FK |
-| `shelf_location` | `VARCHAR(50)` | `NOT NULL` | Call-number / shelf label |
 | `status` | `copy_status` | `NOT NULL DEFAULT 'available'` | Current physical state |
 | `deleted_at` | `TIMESTAMPTZ` | Nullable | Soft-delete timestamp |
 
@@ -62,21 +66,12 @@
 | :--- | :--- | :--- | :--- |
 | `member_id` | `INTEGER` | `GENERATED ALWAYS AS IDENTITY PRIMARY KEY` | Surrogate key |
 | `name` | `VARCHAR(150)` | `NOT NULL` | Member full name |
-| `email` | `VARCHAR(255)` | `NOT NULL UNIQUE` | Contact & login email |
 | `phone` | `VARCHAR(30)` | Nullable | Phone number |
 | `join_date` | `DATE` | `NOT NULL DEFAULT CURRENT_DATE` | Registration date |
 | `membership_expiry` | `DATE` | `NOT NULL, CHECK (membership_expiry > join_date)` | Expiration date |
 | `deleted_at` | `TIMESTAMPTZ` | Nullable | Soft-delete timestamp |
 
-### 8. `staff`
-| Column | Type | Constraints | Description |
-| :--- | :--- | :--- | :--- |
-| `staff_id` | `INTEGER` | `GENERATED ALWAYS AS IDENTITY PRIMARY KEY` | Surrogate key |
-| `name` | `VARCHAR(150)` | `NOT NULL` | Staff full name |
-| `role` | `VARCHAR(50)` | `NOT NULL` | Job title |
-| `is_active` | `BOOLEAN` | `NOT NULL DEFAULT TRUE` | Active employment flag |
-
-### 9. `user_account`
+### 8. `user_account`
 | Column | Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
 | `user_id` | `INTEGER` | `GENERATED ALWAYS AS IDENTITY PRIMARY KEY` | Surrogate key |
@@ -84,27 +79,26 @@
 | `password_hash` | `VARCHAR(255)` | `NOT NULL` | Bcrypt password hash |
 | `role` | `account_role` | `NOT NULL` | RBAC role (`member` \| `staff` \| `admin`) |
 | `member_id` | `INTEGER` | `UNIQUE REFERENCES member(member_id) ON UPDATE CASCADE` | Linked member (if role = member) |
-| `staff_id` | `INTEGER` | `UNIQUE REFERENCES staff(staff_id) ON UPDATE CASCADE` | Linked staff (if role in staff, admin) |
+| `name` | `VARCHAR(150)` | Nullable | Full name (staff and admin only; members use `member.name`) |
+| `job_title` | `VARCHAR(50)` | Nullable | Job title (staff and admin only) |
 | `is_active` | `BOOLEAN` | `NOT NULL DEFAULT TRUE` | Live login/session enabled flag |
-| `must_change_password` | `BOOLEAN` | `NOT NULL DEFAULT TRUE` | Forces password update on first login |
-| `failed_attempts` | `INTEGER` | `NOT NULL DEFAULT 0 CHECK (failed_attempts >= 0)` | Lockout counter (locks at 5) |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` | Account creation timestamp |
 
-- **Check `chk_account_entity_link`:** Enforces exclusive arc between `member_id` (when `role = 'member'`) and `staff_id` (when `role IN ('staff', 'admin')`).
+- **Check `chk_account_entity_link`:** A `member` account has `member_id` and no `name` or `job_title`; a `staff` or `admin` account has `name` and `job_title` and no `member_id`.
 
-### 10. `loan`
+### 9. `loan`
 | Column | Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
 | `loan_id` | `INTEGER` | `GENERATED ALWAYS AS IDENTITY PRIMARY KEY` | Surrogate key |
 | `copy_id` | `INTEGER` | `NOT NULL REFERENCES copy(copy_id) ON UPDATE CASCADE` | Physical copy FK |
 | `member_id` | `INTEGER` | `NOT NULL REFERENCES member(member_id) ON UPDATE CASCADE` | Borrower FK |
-| `staff_id` | `INTEGER` | `NOT NULL REFERENCES staff(staff_id) ON UPDATE CASCADE` | Issuing staff FK |
+| `issued_by` | `INTEGER` | `NOT NULL REFERENCES user_account(user_id) ON UPDATE CASCADE` | Issuing staff account FK (`issue_loan()` requires an active staff or admin) |
 | `loan_date` | `DATE` | `NOT NULL DEFAULT CURRENT_DATE` | Checkout date |
 | `due_date` | `DATE` | `NOT NULL, CHECK (due_date > loan_date)` | Due date (+14 days) |
 | `return_date` | `DATE` | `Nullable, CHECK (return_date IS NULL OR return_date >= loan_date)` | Actual return date |
 | `renewal_count` | `INTEGER` | `NOT NULL DEFAULT 0 CHECK (renewal_count BETWEEN 0 AND 1)` | Number of renewals (max 1) |
 
-### 11. `fine`
+### 10. `fine`
 | Column | Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
 | `fine_id` | `INTEGER` | `GENERATED ALWAYS AS IDENTITY PRIMARY KEY` | Surrogate key |
@@ -112,7 +106,7 @@
 | `amount` | `NUMERIC(8,2)` | `NOT NULL CHECK (amount >= 0.00 AND amount <= 100.00)` | 5 EGP/day, capped at 100 EGP |
 | `paid` | `BOOLEAN` | `NOT NULL DEFAULT FALSE` | Settlement status |
 
-### 12. `reservation`
+### 11. `reservation`
 | Column | Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
 | `reservation_id` | `INTEGER` | `GENERATED ALWAYS AS IDENTITY PRIMARY KEY` | Surrogate key |

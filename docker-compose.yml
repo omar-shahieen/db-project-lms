@@ -38,6 +38,7 @@ services:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
+    image: lms-api:latest
     container_name: lms-api
     depends_on:
       flyway:
@@ -47,15 +48,23 @@ services:
       JWT_SECRET: lms-super-secret-jwt-key-2026
       PORT: 3000
     ports:
-      - "3000:3000"
+      # Host port 3001 so the stack can run next to `npm run dev` (port 3000)
+      - "3001:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 3000"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
 
   web:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
+    image: lms-web:latest
     container_name: lms-web
     depends_on:
-      - api
+      api:
+        condition: service_healthy
     ports:
       - "8080:80"
 

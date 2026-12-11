@@ -5,7 +5,7 @@ import type {
   BookDetail,
   BookSummary,
   CreateBookDto,
-  CreateCopyDto,
+  FeaturedBook,
   UpdateBookDto,
   UpdateCopyDto,
 } from '@library-lms/shared';
@@ -54,18 +54,21 @@ export class CatalogService {
       authors: string;
       total_copies: string;
       available_copies: string;
-      primary_shelf_location: string | null;
+      description: string | null;
+      page_count: number | null;
+      language: string | null;
+      edition: string | null;
+      rating: string | null;
     }>(
       `SELECT
          ab.*,
-         (
-           SELECT cp.shelf_location
-             FROM copy cp
-            WHERE cp.book_id = ab.book_id AND cp.deleted_at IS NULL
-            ORDER BY cp.copy_id ASC
-            LIMIT 1
-         ) AS primary_shelf_location
+         bk.description,
+         bk.page_count,
+         bk.language,
+         bk.edition,
+         bk.rating
        FROM available_books ab
+       JOIN book bk ON bk.book_id = ab.book_id
        ${whereClause}
        ORDER BY ab.title ASC`,
       params,
@@ -83,7 +86,35 @@ export class CatalogService {
       authors: r.authors,
       totalCopies: Number(r.total_copies),
       availableCopies: Number(r.available_copies),
-      primaryShelfLocation: r.primary_shelf_location,
+      description: r.description,
+      pageCount: r.page_count,
+      language: r.language,
+      edition: r.edition,
+      rating: r.rating === null ? null : Number(r.rating),
+    }));
+  }
+
+  /** Most borrowed titles, shown on the public sign-in page. */
+  async listFeaturedBooks(): Promise<FeaturedBook[]> {
+    const { rows } = await this.db.query<{
+      book_id: number;
+      isbn: string;
+      title: string;
+    }>(
+      `SELECT b.book_id, b.isbn, b.title
+         FROM book b
+         LEFT JOIN copy cp ON cp.book_id = b.book_id
+         LEFT JOIN loan l ON l.copy_id = cp.copy_id
+        WHERE b.deleted_at IS NULL
+        GROUP BY b.book_id
+        ORDER BY COUNT(l.loan_id) DESC, b.title ASC
+        LIMIT 4`,
+    );
+
+    return rows.map((r) => ({
+      bookId: r.book_id,
+      isbn: r.isbn,
+      title: r.title,
     }));
   }
 
@@ -133,7 +164,18 @@ export class CatalogService {
       authors: string;
       total_copies: string;
       available_copies: string;
-    }>(`SELECT * FROM available_books WHERE book_id = $1`, [bookId]);
+      description: string | null;
+      page_count: number | null;
+      language: string | null;
+      edition: string | null;
+      rating: string | null;
+    }>(
+      `SELECT ab.*, bk.description, bk.page_count, bk.language, bk.edition, bk.rating
+         FROM available_books ab
+         JOIN book bk ON bk.book_id = ab.book_id
+        WHERE ab.book_id = $1`,
+      [bookId],
+    );
 
     const book = rows[0];
     if (!book) {
@@ -144,10 +186,9 @@ export class CatalogService {
       this.db.query<{
         copy_id: number;
         book_id: number;
-        shelf_location: string;
         status: BookCopy['status'];
       }>(
-        `SELECT copy_id, book_id, shelf_location, status
+        `SELECT copy_id, book_id, status
            FROM copy
           WHERE book_id = $1 AND deleted_at IS NULL
           ORDER BY copy_id ASC`,
@@ -171,10 +212,14 @@ export class CatalogService {
       authors: book.authors,
       totalCopies: Number(book.total_copies),
       availableCopies: Number(book.available_copies),
+      description: book.description,
+      pageCount: book.page_count,
+      language: book.language,
+      edition: book.edition,
+      rating: book.rating === null ? null : Number(book.rating),
       copies: copiesRes.rows.map((c) => ({
         copyId: c.copy_id,
         bookId: c.book_id,
-        shelfLocation: c.shelf_location,
         status: c.status,
       })),
       authorIds: authorsRes.rows.map((a) => a.author_id),
@@ -204,14 +249,11 @@ export class CatalogService {
         );
       }
 
-      if (dto.initialCopies) {
-        for (const cp of dto.initialCopies) {
-          await client.query(
-            `INSERT INTO copy (book_id, shelf_location, status) VALUES ($1, $2, 'available')`,
-            [newBookId, cp.shelfLocation],
-          );
-        }
-      }
+      await client.query(
+        `INSERT INTO copy (book_id, status)
+         SELECT $1, 'available' FROM generate_series(1, $2::INT)`,
+        [newBookId, dto.initialCopyCount ?? 0],
+      );
 
       return newBookId;
     });
@@ -271,7 +313,7 @@ export class CatalogService {
     }
   }
 
-  async addCopy(bookId: number, dto: CreateCopyDto): Promise<BookCopy> {
+  async addCopy(bookId: number): Promise<BookCopy> {
     const bookCheck = await this.db.query(
       `SELECT 1 FROM book WHERE book_id = $1 AND deleted_at IS NULL`,
       [bookId],
@@ -283,19 +325,17 @@ export class CatalogService {
     const { rows } = await this.db.query<{
       copy_id: number;
       book_id: number;
-      shelf_location: string;
       status: BookCopy['status'];
     }>(
-      `INSERT INTO copy (book_id, shelf_location, status)
-       VALUES ($1, $2, 'available')
-       RETURNING copy_id, book_id, shelf_location, status`,
-      [bookId, dto.shelfLocation],
+      `INSERT INTO copy (book_id, status)
+       VALUES ($1, 'available')
+       RETURNING copy_id, book_id, status`,
+      [bookId],
     );
 
     return {
       copyId: rows[0].copy_id,
       bookId: rows[0].book_id,
-      shelfLocation: rows[0].shelf_location,
       status: rows[0].status,
     };
   }
@@ -304,15 +344,13 @@ export class CatalogService {
     const { rows } = await this.db.query<{
       copy_id: number;
       book_id: number;
-      shelf_location: string;
       status: BookCopy['status'];
     }>(
       `UPDATE copy
-          SET shelf_location = COALESCE($1, shelf_location),
-              status = COALESCE($2, status)
-        WHERE copy_id = $3 AND deleted_at IS NULL
-        RETURNING copy_id, book_id, shelf_location, status`,
-      [dto.shelfLocation ?? null, dto.status ?? null, copyId],
+          SET status = $1
+        WHERE copy_id = $2 AND deleted_at IS NULL
+        RETURNING copy_id, book_id, status`,
+      [dto.status, copyId],
     );
 
     if (!rows[0]) {
@@ -322,7 +360,6 @@ export class CatalogService {
     return {
       copyId: rows[0].copy_id,
       bookId: rows[0].book_id,
-      shelfLocation: rows[0].shelf_location,
       status: rows[0].status,
     };
   }
@@ -333,19 +370,19 @@ export class CatalogService {
       bookId: number;
       title: string;
       isbn: string;
-      shelfLocation: string;
       status: BookCopy['status'];
       activeLoanId: number | null;
       borrowerName: string | null;
       dueDate: string | null;
       daysLate: number | null;
+      projectedFineEgp: number;
     }[]
   > {
     const params: unknown[] = [];
     let filter = '';
     if (q && q.trim().length > 0) {
       params.push(`%${q.trim()}%`);
-      filter = `AND (CAST(cp.copy_id AS TEXT) ILIKE $1 OR cp.shelf_location ILIKE $1 OR b.title ILIKE $1 OR b.isbn ILIKE $1)`;
+      filter = `AND (CAST(cp.copy_id AS TEXT) ILIKE $1 OR b.title ILIKE $1 OR b.isbn ILIKE $1)`;
     }
 
     const { rows } = await this.db.query<{
@@ -353,19 +390,18 @@ export class CatalogService {
       book_id: number;
       title: string;
       isbn: string;
-      shelf_location: string;
       status: BookCopy['status'];
       active_loan_id: number | null;
       borrower_name: string | null;
       due_date: string | null;
       days_late: number | null;
+      projected_fine_egp: string;
     }>(
       `SELECT
          cp.copy_id,
          cp.book_id,
          b.title,
          b.isbn,
-         cp.shelf_location,
          cp.status,
          l.loan_id AS active_loan_id,
          m.name AS borrower_name,
@@ -374,15 +410,18 @@ export class CatalogService {
            WHEN l.loan_id IS NOT NULL AND l.due_date < CURRENT_DATE
            THEN (CURRENT_DATE - l.due_date)
            ELSE 0
-         END AS days_late
+         END AS days_late,
+         CASE
+           WHEN l.loan_id IS NOT NULL THEN calculate_fine(l.loan_id)
+           ELSE 0
+         END AS projected_fine_egp
        FROM copy cp
        JOIN book b ON b.book_id = cp.book_id AND b.deleted_at IS NULL
        LEFT JOIN loan l ON l.copy_id = cp.copy_id AND l.return_date IS NULL
        LEFT JOIN member m ON m.member_id = l.member_id
        WHERE cp.deleted_at IS NULL
          ${filter}
-       ORDER BY cp.copy_id ASC
-       LIMIT 50`,
+       ORDER BY cp.copy_id ASC`,
       params,
     );
 
@@ -391,12 +430,12 @@ export class CatalogService {
       bookId: r.book_id,
       title: r.title,
       isbn: r.isbn,
-      shelfLocation: r.shelf_location,
       status: r.status,
       activeLoanId: r.active_loan_id,
       borrowerName: r.borrower_name,
       dueDate: r.due_date,
       daysLate: r.days_late,
+      projectedFineEgp: Number(r.projected_fine_egp),
     }));
   }
 }

@@ -1,7 +1,5 @@
 import {
   ForbiddenException,
-  HttpException,
-  HttpStatus,
   Inject,
   Injectable,
   UnauthorizedException,
@@ -9,9 +7,12 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { DatabaseService } from '../database/database.module';
-import type { AuthUser, ChangePasswordDto, LoginDto } from '@library-lms/shared';
-
-const MAX_FAILED_ATTEMPTS = 5;
+import type {
+  AuthUser,
+  ChangePasswordDto,
+  LoginDto,
+  UserProfile,
+} from '@library-lms/shared';
 
 @Injectable()
 export class AuthService {
@@ -27,10 +28,7 @@ export class AuthService {
       password_hash: string;
       role: AuthUser['role'];
       member_id: number | null;
-      staff_id: number | null;
       is_active: boolean;
-      must_change_password: boolean;
-      failed_attempts: number;
       display_name: string | null;
     }>(
       `SELECT
@@ -39,14 +37,10 @@ export class AuthService {
          ua.password_hash,
          ua.role,
          ua.member_id,
-         ua.staff_id,
          ua.is_active,
-         ua.must_change_password,
-         ua.failed_attempts,
-         COALESCE(m.name, s.name, ua.email) AS display_name
+         COALESCE(m.name, ua.name, ua.email) AS display_name
        FROM user_account ua
        LEFT JOIN member m ON m.member_id = ua.member_id
-       LEFT JOIN staff s ON s.staff_id = ua.staff_id
        WHERE LOWER(ua.email) = LOWER($1)`,
       [dto.email],
     );
@@ -60,55 +54,20 @@ export class AuthService {
       throw new ForbiddenException('This account is deactivated.');
     }
 
-    if (account.failed_attempts >= MAX_FAILED_ATTEMPTS) {
-      throw new HttpException(
-        'Account locked after 5 failed login attempts. Contact a librarian.',
-        HttpStatus.LOCKED,
-      );
-    }
-
     const passwordMatches = await bcrypt.compare(
       dto.password,
       account.password_hash,
     );
 
     if (!passwordMatches) {
-      const updated = await this.db.query<{ failed_attempts: number }>(
-        `UPDATE user_account
-            SET failed_attempts = failed_attempts + 1
-          WHERE user_id = $1
-          RETURNING failed_attempts`,
-        [account.user_id],
-      );
-
-      if (updated.rows[0].failed_attempts >= MAX_FAILED_ATTEMPTS) {
-        throw new HttpException(
-          'Account locked after 5 failed login attempts. Contact a librarian.',
-          HttpStatus.LOCKED,
-        );
-      }
-
       throw new UnauthorizedException('Invalid email or password.');
     }
 
-    if (account.failed_attempts > 0) {
-      await this.db.query(
-        `UPDATE user_account SET failed_attempts = 0 WHERE user_id = $1`,
-        [account.user_id],
-      );
-    }
-
-    const token = await this.jwtService.signAsync(
-      {
-        sub: account.user_id,
-        email: account.email,
-        role: account.role,
-      },
-      {
-        secret: process.env.JWT_SECRET ?? 'lms-super-secret-jwt-key-2026',
-        expiresIn: '1h',
-      },
-    );
+    const token = await this.jwtService.signAsync({
+      sub: account.user_id,
+      email: account.email,
+      role: account.role,
+    });
 
     return {
       token,
@@ -117,10 +76,45 @@ export class AuthService {
         email: account.email,
         role: account.role,
         memberId: account.member_id,
-        staffId: account.staff_id,
-        mustChangePassword: account.must_change_password,
         displayName: account.display_name ?? account.email,
       },
+    };
+  }
+
+  async getProfile(userId: number): Promise<UserProfile> {
+    const { rows } = await this.db.query<{
+      user_id: number;
+      name: string;
+      email: string;
+      role: AuthUser['role'];
+      job_title: string | null;
+      created_at: Date;
+    }>(
+      `SELECT
+         ua.user_id,
+         COALESCE(m.name, ua.name, ua.email) AS name,
+         ua.email,
+         ua.role,
+         ua.job_title,
+         ua.created_at
+       FROM user_account ua
+       LEFT JOIN member m ON m.member_id = ua.member_id
+       WHERE ua.user_id = $1`,
+      [userId],
+    );
+
+    const row = rows[0];
+    if (!row) {
+      throw new UnauthorizedException('Account not found.');
+    }
+
+    return {
+      userId: row.user_id,
+      name: row.name,
+      email: row.email,
+      role: row.role,
+      jobTitle: row.job_title,
+      createdAt: row.created_at.toISOString(),
     };
   }
 
@@ -146,8 +140,7 @@ export class AuthService {
     const nextHash = await bcrypt.hash(dto.newPassword, 10);
     await this.db.query(
       `UPDATE user_account
-          SET password_hash = $1,
-              must_change_password = FALSE
+          SET password_hash = $1
         WHERE user_id = $2`,
       [nextHash, userId],
     );

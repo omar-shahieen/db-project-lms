@@ -37,7 +37,6 @@ export class LoansService {
     const { rows } = await this.db.query<{
       loan_id: number;
       copy_id: number;
-      shelf_location: string;
       book_id: number;
       book_title: string;
       isbn: string;
@@ -54,7 +53,6 @@ export class LoansService {
       `SELECT
          mlh.loan_id,
          mlh.copy_id,
-         mlh.shelf_location,
          mlh.book_id,
          mlh.book_title,
          mlh.isbn,
@@ -76,7 +74,6 @@ export class LoansService {
     return rows.map((r) => ({
       loanId: r.loan_id,
       copyId: r.copy_id,
-      shelfLocation: r.shelf_location,
       bookId: r.book_id,
       bookTitle: r.book_title,
       isbn: r.isbn,
@@ -92,11 +89,11 @@ export class LoansService {
     }));
   }
 
-  async issueLoan(dto: IssueLoanDto, staffId: number): Promise<LoanRecord> {
+  async issueLoan(dto: IssueLoanDto, issuedBy: number): Promise<LoanRecord> {
     const loanId = await this.db.withTransaction(async (client) => {
       const res = await client.query<{ issue_loan: number }>(
         `SELECT issue_loan($1, $2, $3) AS issue_loan`,
-        [dto.memberId, dto.copyId, staffId],
+        [dto.memberId, dto.copyId, issuedBy],
       );
       return res.rows[0].issue_loan;
     });
@@ -161,7 +158,6 @@ export class LoansService {
     const { rows } = await this.db.query<{
       loan_id: number;
       copy_id: number;
-      shelf_location: string;
       book_id: number;
       book_title: string;
       isbn: string;
@@ -178,7 +174,6 @@ export class LoansService {
       `SELECT
          mlh.loan_id,
          mlh.copy_id,
-         mlh.shelf_location,
          mlh.book_id,
          mlh.book_title,
          mlh.isbn,
@@ -204,7 +199,6 @@ export class LoansService {
     return {
       loanId: r.loan_id,
       copyId: r.copy_id,
-      shelfLocation: r.shelf_location,
       bookId: r.book_id,
       bookTitle: r.book_title,
       isbn: r.isbn,

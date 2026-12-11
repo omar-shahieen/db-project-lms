@@ -1,14 +1,15 @@
-import { Grid, Paper, Stack, Table, Text, Title } from '@mantine/core';
+import { SimpleGrid, Stack, Table, Text, Title } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router';
+import { DataTable, PageHeader, Stat } from '../components/ui';
 import { apiFetch } from '../lib/api';
 import { useAuth } from '../lib/auth-context';
-import { SpineCallNumber } from '../components/StatusBadges';
 
 interface OverdueItem {
   loanId: number;
-  shelfLocation: string;
   bookTitle: string;
   memberName: string;
+  memberEmail: string | null;
   dueDate: string;
   daysLate: number;
   projectedFineEgp: number;
@@ -22,17 +23,18 @@ interface DashboardData {
     paidFinesEgp: number;
     totalBooks: number;
     availableCopies: number;
+    totalCopies: number;
+    reservedCopies: number;
+    lostCopies: number;
   };
-  topBooks: {
-    bookId: number;
-    isbn: string;
-    title: string;
-    borrowCount: number;
-  }[];
-  monthlyCategories: {
-    month: string;
-    categoryName: string;
-    totalLoans: number;
+  topBooks: { bookId: number; title: string; borrowCount: number }[];
+  monthlyCategories: { month: string; categoryName: string; totalLoans: number }[];
+  unpaidFinesByMember: {
+    memberId: number;
+    memberName: string;
+    email: string | null;
+    unpaidFineCount: number;
+    totalUnpaidEgp: number;
   }[];
 }
 
@@ -44,7 +46,6 @@ export function ReportsDashboardPage() {
     queryKey: ['reports', 'overdue'],
     queryFn: () => apiFetch<OverdueItem[]>('/api/reports/overdue'),
   });
-
   const dashboardQuery = useQuery({
     queryKey: ['reports', 'dashboard'],
     enabled: isAdmin,
@@ -52,124 +53,97 @@ export function ReportsDashboardPage() {
   });
 
   const dash = dashboardQuery.data;
+  const overdue = overdueQuery.data ?? [];
+  const projected = overdue.reduce((sum, item) => sum + item.projectedFineEgp, 0);
 
   return (
-    <Stack gap="lg">
-      <Title order={2}>
-        {isAdmin ? 'Admin Dashboard & Reports' : 'Operational Reports'}
-      </Title>
+    <Stack>
+      <PageHeader title={isAdmin ? 'Dashboard' : 'Reports'} />
 
-      {isAdmin && dash && (
-        <Grid>
-          {[
-            { label: 'Active Loans', value: dash.summary.activeLoans },
-            { label: 'Overdue Loans', value: dash.summary.overdueLoans },
-            {
-              label: 'Unpaid Fines (EGP)',
-              value: dash.summary.unpaidFinesEgp.toFixed(2),
-            },
-            { label: 'Available Copies', value: dash.summary.availableCopies },
-          ].map((stat) => (
-            <Grid.Col key={stat.label} span={{ base: 6, md: 3 }}>
-              <Paper className="lms-card" p="md" radius="xs">
-                <Text size="xs" c="dimmed">
-                  {stat.label}
-                </Text>
-                <Title order={2}>{stat.value}</Title>
-              </Paper>
-            </Grid.Col>
-          ))}
-        </Grid>
+      {dash && (
+        <SimpleGrid cols={{ base: 2, md: 3 }}>
+          <Stat label="Active loans" value={dash.summary.activeLoans} />
+          <Stat label="Overdue loans" value={dash.summary.overdueLoans} color="crimson" />
+          <Stat
+            label={`Available copies (${dash.summary.totalBooks} titles)`}
+            value={`${dash.summary.availableCopies} / ${dash.summary.totalCopies}`}
+          />
+          <Stat label="Unpaid fines" value={`${dash.summary.unpaidFinesEgp.toFixed(2)} EGP`} />
+          <Stat label="Collected fines" value={`${dash.summary.paidFinesEgp.toFixed(2)} EGP`} />
+          <Stat
+            label="Reserved / lost copies"
+            value={`${dash.summary.reservedCopies} / ${dash.summary.lostCopies}`}
+          />
+        </SimpleGrid>
       )}
 
-      <Paper className="lms-card" p="md" radius="xs">
-        <Title order={4} mb="sm">
-          Overdue Loans (Live View)
-        </Title>
-        <Table striped>
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>Call No.</Table.Th>
-              <Table.Th>Book</Table.Th>
-              <Table.Th>Member</Table.Th>
-              <Table.Th>Due Date</Table.Th>
-              <Table.Th>Days Late</Table.Th>
-              <Table.Th>Projected Fine</Table.Th>
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {(overdueQuery.data ?? []).map((item) => (
-              <Table.Tr key={item.loanId}>
-                <Table.Td>
-                  <SpineCallNumber location={item.shelfLocation} />
-                </Table.Td>
-                <Table.Td fw={600}>{item.bookTitle}</Table.Td>
-                <Table.Td>{item.memberName}</Table.Td>
-                <Table.Td ff="monospace">{item.dueDate}</Table.Td>
-                <Table.Td c="crimson.6" fw={700}>
-                  {item.daysLate} days
-                </Table.Td>
-                <Table.Td fw={600}>
-                  {item.projectedFineEgp.toFixed(2)} EGP
-                </Table.Td>
-              </Table.Tr>
-            ))}
-          </Table.Tbody>
-        </Table>
-      </Paper>
+      <Title order={4}>
+        Overdue ({overdue.length}) · {projected.toFixed(2)} EGP projected
+      </Title>
+      <DataTable columns={['Book', 'Member', 'Due', 'Days late', 'Fine']}>
+        {overdue.map((item) => (
+          <Table.Tr key={item.loanId}>
+            <Table.Td fw={600}>{item.bookTitle}</Table.Td>
+            <Table.Td>
+              <Text size="sm">{item.memberName}</Text>
+              <Text size="xs" c="dimmed">
+                {item.memberEmail}
+              </Text>
+            </Table.Td>
+            <Table.Td>{item.dueDate}</Table.Td>
+            <Table.Td>{item.daysLate}</Table.Td>
+            <Table.Td>{item.projectedFineEgp.toFixed(2)} EGP</Table.Td>
+          </Table.Tr>
+        ))}
+      </DataTable>
 
-      {isAdmin && dash && (
-        <Grid>
-          <Grid.Col span={{ base: 12, md: 6 }}>
-            <Paper className="lms-card" p="md" radius="xs">
-              <Title order={4} mb="sm">
-                Top 10 Most Borrowed Books
-              </Title>
-              <Table>
-                <Table.Thead>
-                  <Table.Tr>
-                    <Table.Th>Title</Table.Th>
-                    <Table.Th>Borrows</Table.Th>
-                  </Table.Tr>
-                </Table.Thead>
-                <Table.Tbody>
-                  {dash.topBooks.map((b) => (
-                    <Table.Tr key={b.bookId}>
-                      <Table.Td>{b.title}</Table.Td>
-                      <Table.Td fw={600}>{b.borrowCount}</Table.Td>
-                    </Table.Tr>
-                  ))}
-                </Table.Tbody>
-              </Table>
-            </Paper>
-          </Grid.Col>
+      {dash && (
+        <SimpleGrid cols={{ base: 1, lg: 2 }}>
+          <Stack>
+            <Title order={4}>Most borrowed</Title>
+            <DataTable columns={['Title', 'Borrows']}>
+              {dash.topBooks.map((book) => (
+                <Table.Tr key={book.bookId}>
+                  <Table.Td>
+                    <Text component={Link} to={`/books/${book.bookId}`} size="sm" c="inherit">
+                      {book.title}
+                    </Text>
+                  </Table.Td>
+                  <Table.Td>{book.borrowCount}</Table.Td>
+                </Table.Tr>
+              ))}
+            </DataTable>
 
-          <Grid.Col span={{ base: 12, md: 6 }}>
-            <Paper className="lms-card" p="md" radius="xs">
-              <Title order={4} mb="sm">
-                Loans per Category per Month
-              </Title>
-              <Table>
-                <Table.Thead>
-                  <Table.Tr>
-                    <Table.Th>Month</Table.Th>
-                    <Table.Th>Category</Table.Th>
-                    <Table.Th>Loans</Table.Th>
-                  </Table.Tr>
-                </Table.Thead>
-                <Table.Tbody>
-                  {dash.monthlyCategories.map((mc, idx) => (
-                    <Table.Tr key={idx}>
-                      <Table.Td ff="monospace">{mc.month}</Table.Td>
-                      <Table.Td>{mc.categoryName}</Table.Td>
-                      <Table.Td fw={600}>{mc.totalLoans}</Table.Td>
-                    </Table.Tr>
-                  ))}
-                </Table.Tbody>
-              </Table>
-            </Paper>
-          </Grid.Col>
-        </Grid>
+            <Title order={4}>Unpaid fines by member</Title>
+            <DataTable columns={['Member', 'Fines', 'Balance']}>
+              {dash.unpaidFinesByMember.map((m) => (
+                <Table.Tr key={m.memberId}>
+                  <Table.Td>
+                    <Text size="sm">{m.memberName}</Text>
+                    <Text size="xs" c="dimmed">
+                      {m.email}
+                    </Text>
+                  </Table.Td>
+                  <Table.Td>{m.unpaidFineCount}</Table.Td>
+                  <Table.Td>{m.totalUnpaidEgp.toFixed(2)} EGP</Table.Td>
+                </Table.Tr>
+              ))}
+            </DataTable>
+          </Stack>
+
+          <Stack>
+            <Title order={4}>Loans by category and month</Title>
+            <DataTable columns={['Month', 'Category', 'Loans']}>
+              {dash.monthlyCategories.map((row) => (
+                <Table.Tr key={`${row.month}-${row.categoryName}`}>
+                  <Table.Td>{row.month}</Table.Td>
+                  <Table.Td>{row.categoryName}</Table.Td>
+                  <Table.Td>{row.totalLoans}</Table.Td>
+                </Table.Tr>
+              ))}
+            </DataTable>
+          </Stack>
+        </SimpleGrid>
       )}
     </Stack>
   );

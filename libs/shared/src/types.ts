@@ -5,9 +5,16 @@ export interface AuthUser {
   email: string;
   role: AccountRole;
   memberId: number | null;
-  staffId: number | null;
-  mustChangePassword: boolean;
   displayName: string;
+}
+
+export interface UserProfile {
+  userId: number;
+  name: string;
+  email: string;
+  role: AccountRole;
+  jobTitle: string | null;
+  createdAt: string;
 }
 
 export interface BookSummary {
@@ -22,13 +29,37 @@ export interface BookSummary {
   authors: string;
   totalCopies: number;
   availableCopies: number;
-  primaryShelfLocation?: string | null;
+  description: string | null;
+  pageCount: number | null;
+  language: string | null;
+  edition: string | null;
+  rating: number | null;
+}
+
+export interface FeaturedBook {
+  bookId: number;
+  isbn: string;
+  title: string;
+}
+
+export interface LibraryPolicy {
+  loanPeriodDays: number;
+  renewalPeriodDays: number;
+  maxActiveLoans: number;
+  maxRenewals: number;
+  finePerDayEgp: number;
+  fineCapEgp: number;
+  holdPickupDays: number;
+  membershipTermMonths: number;
+}
+
+export interface LibraryInfo {
+  name: string;
 }
 
 export interface BookCopy {
   copyId: number;
   bookId: number;
-  shelfLocation: string;
   status: CopyStatus;
 }
 
@@ -40,7 +71,7 @@ export interface BookDetail extends BookSummary {
 export interface MemberRecord {
   memberId: number;
   name: string;
-  email: string;
+  email: string | null;
   phone: string | null;
   joinDate: string;
   membershipExpiry: string;
@@ -51,7 +82,6 @@ export interface MemberRecord {
 export interface LoanRecord {
   loanId: number;
   copyId: number;
-  shelfLocation: string;
   bookId: number;
   bookTitle: string;
   isbn: string;
@@ -71,7 +101,7 @@ export interface FineRecord {
   loanId: number;
   memberId: number;
   memberName: string;
-  memberEmail: string;
+  memberEmail: string | null;
   bookTitle: string;
   dueDate: string;
   returnDate: string | null;

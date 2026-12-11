@@ -3,7 +3,10 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
+  OnApplicationBootstrap,
+  OnModuleDestroy,
 } from '@nestjs/common';
 import { DatabaseService } from '../database/database.module';
 import type {
@@ -13,8 +16,30 @@ import type {
 } from '@library-lms/shared';
 
 @Injectable()
-export class ReservationsService {
+export class ReservationsService
+  implements OnApplicationBootstrap, OnModuleDestroy
+{
+  private expiryTimer?: NodeJS.Timeout;
+
   constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}
+
+  /** Ready holds lapse by time alone, so sweep for them every minute. */
+  async onApplicationBootstrap(): Promise<void> {
+    await this.expireHolds();
+    this.expiryTimer = setInterval(() => void this.expireHolds(), 60_000);
+  }
+
+  onModuleDestroy(): void {
+    clearInterval(this.expiryTimer);
+  }
+
+  private async expireHolds(): Promise<void> {
+    try {
+      await this.db.query(`SELECT expire_holds()`);
+    } catch (err) {
+      new Logger(ReservationsService.name).error('Could not expire holds', err);
+    }
+  }
 
   async listReservations(requester: AuthUser): Promise<ReservationRecord[]> {
     const params: unknown[] = [];

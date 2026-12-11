@@ -29,7 +29,15 @@ describe('CirculationDeskPage', () => {
   it('displays confirmation on issue and maps 409 error to 5-loan limit message', async () => {
     let issueCallCount = 0;
     vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
-      const url = typeof input === 'string' ? input : input.url;
+      const url = input instanceof Request ? input.url : String(input);
+      if (url.includes('/api/policy')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ loanPeriodDays: 14, maxActiveLoans: 5 }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
       if (url.includes('/api/members')) {
         return Promise.resolve(
           new Response(
@@ -58,7 +66,6 @@ describe('CirculationDeskPage', () => {
                 bookId: 12,
                 title: 'How to Solve It',
                 isbn: '978-0691125886',
-                shelfLocation: 'MAT-601-A1',
                 status: 'available',
                 activeLoanId: null,
                 borrowerName: null,
@@ -135,5 +142,48 @@ describe('CirculationDeskPage', () => {
         screen.getByText(/already has 5 active loans/i),
       ).toBeInTheDocument();
     });
+  });
+
+  it('offers only available copies and those held for the chosen member', async () => {
+    const json = (body: unknown) =>
+      Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+    const copy = (copyId: number, bookId: number, title: string, status: string) => ({
+      copyId,
+      bookId,
+      title,
+      status,
+      activeLoanId: null,
+    });
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url.includes('/api/members')) {
+        return json([{ memberId: 4, name: 'Salma Mahmoud', unpaidFineTotal: 0 }]);
+      }
+      if (url.includes('/api/copies')) {
+        return json([
+          copy(1, 1, 'Free Book', 'available'),
+          copy(2, 2, 'Borrowed Book', 'loaned'),
+          copy(3, 3, 'Missing Book', 'lost'),
+          copy(4, 4, 'Held For Salma', 'reserved'),
+          copy(5, 5, 'Held For Another', 'reserved'),
+        ]);
+      }
+      if (url.includes('/api/reservations')) {
+        return json([{ reservationId: 1, bookId: 4, memberId: 4, status: 'ready' }]);
+      }
+      return json([]);
+    });
+
+    renderDesk();
+    const copyInput = screen.getByPlaceholderText(/select a physical copy/i);
+    fireEvent.click(copyInput);
+    await screen.findByText(/Free Book/);
+    expect(screen.queryByText(/Borrowed Book|Missing Book|Held For/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByPlaceholderText(/select member/i));
+    fireEvent.click(await screen.findByText(/Salma Mahmoud/));
+    fireEvent.click(copyInput);
+    expect(await screen.findByText(/Held For Salma \(held for this member\)/)).toBeInTheDocument();
+    expect(screen.queryByText(/Held For Another|Borrowed Book|Missing Book/)).not.toBeInTheDocument();
   });
 });

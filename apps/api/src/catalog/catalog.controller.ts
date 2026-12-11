@@ -14,15 +14,13 @@ import {
 } from '@nestjs/common';
 import {
   createBookSchema,
-  createCopySchema,
   updateBookSchema,
   updateCopySchema,
   type CreateBookDto,
-  type CreateCopyDto,
   type UpdateBookDto,
   type UpdateCopyDto,
 } from '@library-lms/shared';
-import { Roles } from '../auth/roles.decorator';
+import { Public, Roles } from '../auth/roles.decorator';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { CatalogService } from './catalog.service';
 
@@ -43,6 +41,12 @@ export class CatalogController {
       categoryId: categoryId ? Number(categoryId) : undefined,
       availableOnly: availableOnly === 'true',
     });
+  }
+
+  @Public()
+  @Get('books/featured')
+  listFeaturedBooks() {
+    return this.catalogService.listFeaturedBooks();
   }
 
   @Get('books/meta')
@@ -87,9 +91,8 @@ export class CatalogController {
   @Roles('staff', 'admin')
   addCopy(
     @Param('id', ParseIntPipe) id: number,
-    @Body(new ZodValidationPipe(createCopySchema)) dto: CreateCopyDto,
   ) {
-    return this.catalogService.addCopy(id, dto);
+    return this.catalogService.addCopy(id);
   }
 
   @Patch('copies/:id')

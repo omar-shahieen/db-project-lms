@@ -2,6 +2,8 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "outDir": "../../dist/libs/shared",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
     "composite": true,
     "declaration": true,
     "types": ["node"]

@@ -1,8 +1,7 @@
 export class ApiError extends Error {
   constructor(
-    public readonly status: number,
     message: string,
-    public readonly code?: string,
+    readonly status: number,
   ) {
     super(message);
   }
@@ -33,8 +32,7 @@ export async function apiFetch<T>(
       typeof data.message === 'string'
         ? data.message
         : `Request failed with status ${res.status}`;
-    const code = typeof data.code === 'string' ? data.code : undefined;
-    throw new ApiError(res.status, msg, code);
+    throw new ApiError(msg, res.status);
   }
 
   return data as T;

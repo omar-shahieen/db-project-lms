@@ -1,49 +1,5 @@
-:root {
-  --lms-ivory: #f6f4ee;
-  --lms-paper: #fcfbf7;
-  --lms-ink: #182026;
-  --lms-green: #1b4332;
-  --lms-crimson: #a4161a;
-  --lms-brass: #b07d2b;
-  --lms-border: #d7d2c5;
-}
-
 body {
-  background-color: var(--lms-ivory);
-  color: var(--lms-ink);
-  margin: 0;
-  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  -webkit-font-smoothing: antialiased;
-}
-
-.lms-card {
-  background-color: var(--lms-paper);
-  border: 1px solid var(--lms-ink);
-}
-
-.lms-prose {
-  max-width: 70ch;
-}
-
-.lms-spine-label {
-  display: inline-block;
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  padding: 2px 7px;
-  background-color: var(--lms-ivory);
-  color: var(--lms-ink);
-  border: 1px solid var(--lms-ink);
-  border-radius: 2px;
-}
-
-.lms-due-slip {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 0.85rem;
-  padding: 8px 12px;
-  background-color: var(--lms-ivory);
-  border: 1px dashed var(--lms-ink);
+  background-color: #f8fafc;
 }
 
 @media (prefers-reduced-motion: reduce) {

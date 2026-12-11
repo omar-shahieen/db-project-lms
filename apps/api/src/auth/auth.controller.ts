@@ -16,6 +16,7 @@ import {
   type AuthUser,
   type ChangePasswordDto,
   type LoginDto,
+  type UserProfile,
 } from '@library-lms/shared';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { AuthService } from './auth.service';
@@ -23,7 +24,7 @@ import {
   AuthenticatedRequest,
   LMS_COOKIE_NAME,
 } from './jwt-auth.guard';
-import { AllowMustChangePassword, Public } from './roles.decorator';
+import { Public } from './roles.decorator';
 
 @Controller('auth')
 export class AuthController {
@@ -46,7 +47,8 @@ export class AuthController {
     return { user };
   }
 
-  @AllowMustChangePassword()
+  // Public so a deactivated or expired session can still clear its cookie
+  @Public()
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   logout(@Res({ passthrough: true }) res: Response): { ok: true } {
@@ -54,7 +56,6 @@ export class AuthController {
     return { ok: true };
   }
 
-  @AllowMustChangePassword()
   @Post('change-password')
   @HttpCode(HttpStatus.OK)
   async changePassword(
@@ -65,7 +66,11 @@ export class AuthController {
     return { ok: true };
   }
 
-  @AllowMustChangePassword()
+  @Get('profile')
+  profile(@Req() req: AuthenticatedRequest): Promise<UserProfile> {
+    return this.authService.getProfile(req.user.userId);
+  }
+
   @Get('me')
   me(@Req() req: AuthenticatedRequest): { user: AuthUser } {
     return { user: req.user };

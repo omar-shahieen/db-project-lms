@@ -27,13 +27,13 @@ export class MembersService {
     let filter = '';
     if (q && q.trim().length > 0) {
       params.push(`%${q.trim()}%`);
-      filter = `AND (m.name ILIKE $1 OR m.email ILIKE $1 OR m.phone ILIKE $1)`;
+      filter = `AND (m.name ILIKE $1 OR ua.email ILIKE $1 OR m.phone ILIKE $1)`;
     }
 
     const { rows } = await this.db.query<{
       member_id: number;
       name: string;
-      email: string;
+      email: string | null;
       phone: string | null;
       join_date: string;
       membership_expiry: string;
@@ -43,18 +43,19 @@ export class MembersService {
       `SELECT
          m.member_id,
          m.name,
-         m.email,
+         ua.email,
          m.phone,
          TO_CHAR(m.join_date, 'YYYY-MM-DD') AS join_date,
          TO_CHAR(m.membership_expiry, 'YYYY-MM-DD') AS membership_expiry,
          COUNT(DISTINCT l.loan_id) FILTER (WHERE l.return_date IS NULL) AS active_loan_count,
          COALESCE(SUM(f.amount) FILTER (WHERE f.paid = FALSE), 0.00) AS unpaid_fine_total
        FROM member m
+       LEFT JOIN user_account ua ON ua.member_id = m.member_id
        LEFT JOIN loan l ON l.member_id = m.member_id
        LEFT JOIN fine f ON f.loan_id = l.loan_id
        WHERE m.deleted_at IS NULL
          ${filter}
-       GROUP BY m.member_id
+       GROUP BY m.member_id, ua.email
        ORDER BY m.member_id ASC`,
       params,
     );
@@ -82,7 +83,7 @@ export class MembersService {
     const { rows } = await this.db.query<{
       member_id: number;
       name: string;
-      email: string;
+      email: string | null;
       phone: string | null;
       join_date: string;
       membership_expiry: string;
@@ -92,17 +93,18 @@ export class MembersService {
       `SELECT
          m.member_id,
          m.name,
-         m.email,
+         ua.email,
          m.phone,
          TO_CHAR(m.join_date, 'YYYY-MM-DD') AS join_date,
          TO_CHAR(m.membership_expiry, 'YYYY-MM-DD') AS membership_expiry,
          COUNT(DISTINCT l.loan_id) FILTER (WHERE l.return_date IS NULL) AS active_loan_count,
          COALESCE(SUM(f.amount) FILTER (WHERE f.paid = FALSE), 0.00) AS unpaid_fine_total
        FROM member m
+       LEFT JOIN user_account ua ON ua.member_id = m.member_id
        LEFT JOIN loan l ON l.member_id = m.member_id
        LEFT JOIN fine f ON f.loan_id = l.loan_id
        WHERE m.member_id = $1 AND m.deleted_at IS NULL
-       GROUP BY m.member_id`,
+       GROUP BY m.member_id, ua.email`,
       [memberId],
     );
 
@@ -133,35 +135,33 @@ export class MembersService {
       const memRes = await client.query<{
         member_id: number;
         name: string;
-        email: string;
         phone: string | null;
         join_date: string;
         membership_expiry: string;
       }>(
-        `INSERT INTO member (name, email, phone, membership_expiry)
-         VALUES ($1, $2, $3, $4)
+        `INSERT INTO member (name, phone, membership_expiry)
+         VALUES ($1, $2, $3)
          RETURNING
            member_id,
            name,
-           email,
            phone,
            TO_CHAR(join_date, 'YYYY-MM-DD') AS join_date,
            TO_CHAR(membership_expiry, 'YYYY-MM-DD') AS membership_expiry`,
-        [dto.name, dto.email, dto.phone ?? null, dto.membershipExpiry],
+        [dto.name, dto.phone ?? null, dto.membershipExpiry],
       );
 
       const m = memRes.rows[0];
 
       await client.query(
-        `INSERT INTO user_account (email, password_hash, role, member_id, is_active, must_change_password)
-         VALUES ($1, $2, 'member', $3, TRUE, TRUE)`,
+        `INSERT INTO user_account (email, password_hash, role, member_id, is_active)
+         VALUES ($1, $2, 'member', $3, TRUE)`,
         [dto.email, passwordHash, m.member_id],
       );
 
       return {
         memberId: m.member_id,
         name: m.name,
-        email: m.email,
+        email: dto.email,
         phone: m.phone,
         joinDate: m.join_date,
         membershipExpiry: m.membership_expiry,
@@ -200,8 +200,6 @@ export class MembersService {
       email: '',
       role: 'admin',
       memberId: null,
-      staffId: null,
-      mustChangePassword: false,
       displayName: '',
     });
   }
@@ -219,26 +217,11 @@ export class MembersService {
         `UPDATE user_account SET is_active = FALSE WHERE member_id = $1`,
         [memberId],
       );
+      await client.query(
+        `UPDATE reservation SET status = 'cancelled'
+          WHERE member_id = $1 AND status IN ('queued', 'ready')`,
+        [memberId],
+      );
     });
-  }
-
-  async resetPassword(memberId: number): Promise<{ temporaryPassword: string }> {
-    const tempPassword = generateTempPassword();
-    const passwordHash = await bcrypt.hash(tempPassword, 10);
-
-    const res = await this.db.query(
-      `UPDATE user_account
-          SET password_hash = $1,
-              must_change_password = TRUE,
-              failed_attempts = 0
-        WHERE member_id = $2`,
-      [passwordHash, memberId],
-    );
-
-    if (res.rowCount === 0) {
-      throw new NotFoundException(`Account for member ${memberId} not found.`);
-    }
-
-    return { temporaryPassword: tempPassword };
   }
 }

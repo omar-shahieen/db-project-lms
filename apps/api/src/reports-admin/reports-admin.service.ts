@@ -12,13 +12,12 @@ export class ReportsAdminService {
     const { rows } = await this.db.query<{
       loan_id: number;
       copy_id: number;
-      shelf_location: string;
       book_id: number;
       book_title: string;
       isbn: string;
       member_id: number;
       member_name: string;
-      member_email: string;
+      member_email: string | null;
       loan_date: string;
       due_date: string;
       days_late: number;
@@ -27,7 +26,6 @@ export class ReportsAdminService {
       `SELECT
          loan_id,
          copy_id,
-         shelf_location,
          book_id,
          book_title,
          isbn,
@@ -45,7 +43,6 @@ export class ReportsAdminService {
     return rows.map((r) => ({
       loanId: r.loan_id,
       copyId: r.copy_id,
-      shelfLocation: r.shelf_location,
       bookId: r.book_id,
       bookTitle: r.book_title,
       isbn: r.isbn,
@@ -56,32 +53,6 @@ export class ReportsAdminService {
       dueDate: r.due_date,
       daysLate: r.days_late,
       projectedFineEgp: Number(r.projected_fine_egp),
-    }));
-  }
-
-  async getAvailabilityReport() {
-    const { rows } = await this.db.query<{
-      book_id: number;
-      isbn: string;
-      title: string;
-      category_name: string;
-      authors: string;
-      total_copies: string;
-      available_copies: string;
-    }>(
-      `SELECT book_id, isbn, title, category_name, authors, total_copies, available_copies
-         FROM available_books
-        ORDER BY title ASC`,
-    );
-
-    return rows.map((r) => ({
-      bookId: r.book_id,
-      isbn: r.isbn,
-      title: r.title,
-      categoryName: r.category_name,
-      authors: r.authors,
-      totalCopies: Number(r.total_copies),
-      availableCopies: Number(r.available_copies),
     }));
   }
 
@@ -99,6 +70,9 @@ export class ReportsAdminService {
         paid_fines_egp: string;
         total_books: string;
         available_copies: string;
+        total_copies: string;
+        reserved_copies: string;
+        lost_copies: string;
       }>(`
         SELECT
           (SELECT COUNT(*) FROM loan WHERE return_date IS NULL) AS active_loans,
@@ -106,7 +80,10 @@ export class ReportsAdminService {
           (SELECT COALESCE(SUM(amount), 0.00) FROM fine WHERE paid = FALSE) AS unpaid_fines_egp,
           (SELECT COALESCE(SUM(amount), 0.00) FROM fine WHERE paid = TRUE) AS paid_fines_egp,
           (SELECT COUNT(*) FROM book WHERE deleted_at IS NULL) AS total_books,
-          (SELECT COUNT(*) FROM copy WHERE deleted_at IS NULL AND status = 'available') AS available_copies
+          (SELECT COUNT(*) FROM copy WHERE deleted_at IS NULL AND status = 'available') AS available_copies,
+          (SELECT COUNT(*) FROM copy WHERE deleted_at IS NULL) AS total_copies,
+          (SELECT COUNT(*) FROM copy WHERE deleted_at IS NULL AND status = 'reserved') AS reserved_copies,
+          (SELECT COUNT(*) FROM copy WHERE deleted_at IS NULL AND status = 'lost') AS lost_copies
       `),
       this.db.query<{
         book_id: number;
@@ -142,21 +119,22 @@ export class ReportsAdminService {
       this.db.query<{
         member_id: number;
         member_name: string;
-        email: string;
+        email: string | null;
         unpaid_fine_count: string;
         total_unpaid_egp: string;
       }>(`
         SELECT
           m.member_id,
           m.name AS member_name,
-          m.email,
+          ua.email,
           COUNT(f.fine_id) AS unpaid_fine_count,
           SUM(f.amount) AS total_unpaid_egp
         FROM member m
         JOIN loan l ON l.member_id = m.member_id
         JOIN fine f ON f.loan_id = l.loan_id
+        LEFT JOIN user_account ua ON ua.member_id = m.member_id
         WHERE f.paid = FALSE
-        GROUP BY m.member_id, m.name, m.email
+        GROUP BY m.member_id, m.name, ua.email
         ORDER BY total_unpaid_egp DESC
       `),
     ]);
@@ -170,6 +148,9 @@ export class ReportsAdminService {
         paidFinesEgp: Number(s.paid_fines_egp),
         totalBooks: Number(s.total_books),
         availableCopies: Number(s.available_copies),
+        totalCopies: Number(s.total_copies),
+        reservedCopies: Number(s.reserved_copies),
+        lostCopies: Number(s.lost_copies),
       },
       topBooks: topBooksRes.rows.map((r) => ({
         bookId: r.book_id,
@@ -198,25 +179,13 @@ export class ReportsAdminService {
       email: string;
       role: 'staff' | 'admin';
       is_active: boolean;
-      must_change_password: boolean;
-      failed_attempts: number;
-      staff_id: number;
-      staff_name: string;
-      job_role: string;
+      name: string;
+      job_title: string;
     }>(`
-      SELECT
-        ua.user_id,
-        ua.email,
-        ua.role,
-        ua.is_active,
-        ua.must_change_password,
-        ua.failed_attempts,
-        s.staff_id,
-        s.name AS staff_name,
-        s.role AS job_role
-      FROM user_account ua
-      JOIN staff s ON s.staff_id = ua.staff_id
-      ORDER BY ua.user_id ASC
+      SELECT user_id, email, role, is_active, name, job_title
+      FROM user_account
+      WHERE role IN ('staff', 'admin')
+      ORDER BY user_id ASC
     `);
 
     return rows.map((r) => ({
@@ -224,11 +193,8 @@ export class ReportsAdminService {
       email: r.email,
       role: r.role,
       isActive: r.is_active,
-      mustChangePassword: r.must_change_password,
-      failedAttempts: r.failed_attempts,
-      staffId: r.staff_id,
-      staffName: r.staff_name,
-      jobRole: r.job_role,
+      staffName: r.name,
+      jobRole: r.job_title,
     }));
   }
 
@@ -236,29 +202,20 @@ export class ReportsAdminService {
     const tempPassword = `Lib@${randomBytes(4).toString('hex')}`;
     const passwordHash = await bcrypt.hash(tempPassword, 10);
 
-    const created = await this.db.withTransaction(async (client) => {
-      const staffRes = await client.query<{ staff_id: number }>(
-        `INSERT INTO staff (name, role, is_active) VALUES ($1, $2, TRUE) RETURNING staff_id`,
-        [dto.name, dto.jobRole],
-      );
-      const staffId = staffRes.rows[0].staff_id;
+    const { rows } = await this.db.query<{ user_id: number }>(
+      `INSERT INTO user_account (email, password_hash, role, name, job_title, is_active)
+       VALUES ($1, $2, $3, $4, $5, TRUE)
+       RETURNING user_id`,
+      [dto.email, passwordHash, dto.accountRole, dto.name, dto.jobRole],
+    );
 
-      const accRes = await client.query<{ user_id: number }>(
-        `INSERT INTO user_account (email, password_hash, role, staff_id, is_active, must_change_password)
-         VALUES ($1, $2, $3, $4, TRUE, TRUE)
-         RETURNING user_id`,
-        [dto.email, passwordHash, dto.accountRole, staffId],
-      );
-
-      return {
-        userId: accRes.rows[0].user_id,
-        staffId,
-        email: dto.email,
-        role: dto.accountRole,
-        staffName: dto.name,
-        jobRole: dto.jobRole,
-      };
-    });
+    const created = {
+      userId: rows[0].user_id,
+      email: dto.email,
+      role: dto.accountRole,
+      staffName: dto.name,
+      jobRole: dto.jobRole,
+    };
 
     return { account: created, temporaryPassword: tempPassword };
   }
@@ -269,25 +226,17 @@ export class ReportsAdminService {
       email: string;
       role: string;
       is_active: boolean;
-      staff_id: number | null;
     }>(
       `UPDATE user_account
           SET role = COALESCE($1, role),
               is_active = COALESCE($2, is_active)
         WHERE user_id = $3
-        RETURNING user_id, email, role, is_active, staff_id`,
+        RETURNING user_id, email, role, is_active`,
       [dto.role ?? null, dto.isActive ?? null, userId],
     );
 
     if (!rows[0]) {
       throw new NotFoundException(`Account ${userId} not found.`);
-    }
-
-    if (rows[0].staff_id !== null && dto.isActive !== undefined) {
-      await this.db.query(
-        `UPDATE staff SET is_active = $1 WHERE staff_id = $2`,
-        [dto.isActive, rows[0].staff_id],
-      );
     }
 
     return {

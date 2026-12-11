@@ -233,7 +233,6 @@ erDiagram
     COPY {
         int copy_id PK
         int book_id FK "NOT NULL"
-        varchar shelf_location "NOT NULL"
         enum status "available | loaned | reserved | lost"
         timestamptz deleted_at "Nullable (Soft Delete)"
     }
@@ -285,8 +284,6 @@ erDiagram
         int member_id FK, UK "Nullable"
         int staff_id FK, UK "Nullable"
         boolean is_active "DEFAULT true"
-        boolean must_change_password "DEFAULT true"
-        int failed_attempts "DEFAULT 0"
         timestamptz created_at "DEFAULT now()"
     }
 ```
@@ -360,7 +357,6 @@ CREATE TABLE book_author (
 CREATE TABLE copy (
     copy_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     book_id INTEGER NOT NULL REFERENCES book(book_id) ON UPDATE CASCADE,
-    shelf_location VARCHAR(50) NOT NULL,
     status copy_status NOT NULL DEFAULT 'available',
     deleted_at TIMESTAMPTZ
 );
@@ -394,8 +390,6 @@ CREATE TABLE user_account (
     member_id INTEGER UNIQUE REFERENCES member(member_id) ON UPDATE CASCADE,
     staff_id INTEGER UNIQUE REFERENCES staff(staff_id) ON UPDATE CASCADE,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
-    must_change_password BOOLEAN NOT NULL DEFAULT TRUE,
-    failed_attempts INTEGER NOT NULL DEFAULT 0 CHECK (failed_attempts >= 0),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT chk_account_entity_link CHECK (
         (role = 'member' AND member_id IS NOT NULL AND staff_id IS NULL) OR
@@ -721,7 +715,6 @@ CREATE OR REPLACE VIEW overdue_loans AS
 SELECT
     l.loan_id,
     l.copy_id,
-    cp.shelf_location,
     b.book_id,
     b.title AS book_title,
     b.isbn,
@@ -748,7 +741,6 @@ SELECT
     b.title AS book_title,
     b.isbn,
     cp.copy_id,
-    cp.shelf_location,
     s.name AS issued_by_staff,
     l.loan_date,
     l.due_date,
@@ -867,25 +859,25 @@ INSERT INTO book_author (book_id, author_id) VALUES
     (12, 7);
 
 -- 6. Physical Copies (18 rows >= 15 required)
-INSERT INTO copy (book_id, shelf_location, status) VALUES
-    (1,  'CS-101-A1', 'available'), -- Copy 1
-    (1,  'CS-101-A2', 'available'), -- Copy 2
-    (2,  'SE-201-B1', 'available'), -- Copy 3
-    (2,  'SE-201-B2', 'available'), -- Copy 4
-    (3,  'SE-205-A1', 'available'), -- Copy 5
-    (3,  'SE-205-A2', 'available'), -- Copy 6
-    (4,  'CS-104-C1', 'available'), -- Copy 7
-    (4,  'CS-104-C2', 'available'), -- Copy 8
-    (5,  'LIT-301-A1', 'available'),-- Copy 9
-    (5,  'LIT-301-A2', 'available'),-- Copy 10
-    (6,  'LIT-302-B1', 'available'),-- Copy 11
-    (7,  'HIS-401-A1', 'available'),-- Copy 12
-    (8,  'CS-110-D1', 'available'), -- Copy 13
-    (8,  'CS-110-D2', 'available'), -- Copy 14
-    (9,  'SE-210-C1', 'available'), -- Copy 15
-    (10, 'LIT-310-A1', 'available'),-- Copy 16
-    (11, 'PHI-501-A1', 'lost'),     -- Copy 17 (Lost copy)
-    (12, 'MAT-601-A1', 'available');-- Copy 18 (Book 12, never loaned)
+INSERT INTO copy (book_id, status) VALUES
+    (1,  'available'), -- Copy 1
+    (1,  'available'), -- Copy 2
+    (2,  'available'), -- Copy 3
+    (2,  'available'), -- Copy 4
+    (3,  'available'), -- Copy 5
+    (3,  'available'), -- Copy 6
+    (4,  'available'), -- Copy 7
+    (4,  'available'), -- Copy 8
+    (5,  'available'),-- Copy 9
+    (5,  'available'),-- Copy 10
+    (6,  'available'),-- Copy 11
+    (7,  'available'),-- Copy 12
+    (8,  'available'), -- Copy 13
+    (8,  'available'), -- Copy 14
+    (9,  'available'), -- Copy 15
+    (10, 'available'),-- Copy 16
+    (11, 'lost'),     -- Copy 17 (Lost copy)
+    (12, 'available');-- Copy 18 (Book 12, never loaned)
 
 -- 7. Staff (3 rows)
 INSERT INTO staff (name, role, is_active) VALUES
@@ -908,20 +900,20 @@ INSERT INTO member (name, email, phone, join_date, membership_expiry) VALUES
 
 -- 9. User_Account (13 rows: 3 Staff/Admin + 10 Members)
 -- Bcrypt hash below corresponds to plain text: Library@2026
-INSERT INTO user_account (email, password_hash, role, member_id, staff_id, is_active, must_change_password, failed_attempts) VALUES
-    ('admin@library.edu',         '$2b$10$CwTycUXWue0Thq9StjUM0uJ8D0R6V1xQ9zG1yK5P8xV7W6M2N4Q6e', 'admin',  NULL, 3, TRUE, FALSE, 0),
-    ('amira.staff@library.edu',   '$2b$10$CwTycUXWue0Thq9StjUM0uJ8D0R6V1xQ9zG1yK5P8xV7W6M2N4Q6e', 'staff',  NULL, 1, TRUE, FALSE, 0),
-    ('karim.staff@library.edu',   '$2b$10$CwTycUXWue0Thq9StjUM0uJ8D0R6V1xQ9zG1yK5P8xV7W6M2N4Q6e', 'staff',  NULL, 2, TRUE, FALSE, 0),
-    ('omar.farouk@example.com',   '$2b$10$CwTycUXWue0Thq9StjUM0uJ8D0R6V1xQ9zG1yK5P8xV7W6M2N4Q6e', 'member', 1, NULL, TRUE, FALSE, 0),
-    ('nadia.hassan@example.com',  '$2b$10$CwTycUXWue0Thq9StjUM0uJ8D0R6V1xQ9zG1yK5P8xV7W6M2N4Q6e', 'member', 2, NULL, TRUE, FALSE, 0),
-    ('youssef.adel@example.com',  '$2b$10$CwTycUXWue0Thq9StjUM0uJ8D0R6V1xQ9zG1yK5P8xV7W6M2N4Q6e', 'member', 3, NULL, TRUE, FALSE, 0),
-    ('salma.mahmoud@example.com', '$2b$10$CwTycUXWue0Thq9StjUM0uJ8D0R6V1xQ9zG1yK5P8xV7W6M2N4Q6e', 'member', 4, NULL, TRUE, FALSE, 0),
-    ('hossam.zaki@example.com',   '$2b$10$CwTycUXWue0Thq9StjUM0uJ8D0R6V1xQ9zG1yK5P8xV7W6M2N4Q6e', 'member', 5, NULL, TRUE, FALSE, 0),
-    ('laila.nabil@example.com',   '$2b$10$CwTycUXWue0Thq9StjUM0uJ8D0R6V1xQ9zG1yK5P8xV7W6M2N4Q6e', 'member', 6, NULL, TRUE, FALSE, 0),
-    ('mona.shawky@example.com',   '$2b$10$CwTycUXWue0Thq9StjUM0uJ8D0R6V1xQ9zG1yK5P8xV7W6M2N4Q6e', 'member', 7, NULL, TRUE, FALSE, 0),
-    ('ramy.lotfy@example.com',    '$2b$10$CwTycUXWue0Thq9StjUM0uJ8D0R6V1xQ9zG1yK5P8xV7W6M2N4Q6e', 'member', 8, NULL, TRUE, FALSE, 0),
-    ('sherif.kamel@example.com',  '$2b$10$CwTycUXWue0Thq9StjUM0uJ8D0R6V1xQ9zG1yK5P8xV7W6M2N4Q6e', 'member', 9, NULL, TRUE, FALSE, 0),
-    ('dina.gamil@example.com',    '$2b$10$CwTycUXWue0Thq9StjUM0uJ8D0R6V1xQ9zG1yK5P8xV7W6M2N4Q6e', 'member', 10, NULL, TRUE, TRUE, 0);
+INSERT INTO user_account (email, password_hash, role, member_id, staff_id, is_active) VALUES
+    ('admin@library.edu',         '$2b$10$CwTycUXWue0Thq9StjUM0uJ8D0R6V1xQ9zG1yK5P8xV7W6M2N4Q6e', 'admin',  NULL, 3, TRUE),
+    ('amira.staff@library.edu',   '$2b$10$CwTycUXWue0Thq9StjUM0uJ8D0R6V1xQ9zG1yK5P8xV7W6M2N4Q6e', 'staff',  NULL, 1, TRUE),
+    ('karim.staff@library.edu',   '$2b$10$CwTycUXWue0Thq9StjUM0uJ8D0R6V1xQ9zG1yK5P8xV7W6M2N4Q6e', 'staff',  NULL, 2, TRUE),
+    ('omar.farouk@example.com',   '$2b$10$CwTycUXWue0Thq9StjUM0uJ8D0R6V1xQ9zG1yK5P8xV7W6M2N4Q6e', 'member', 1, NULL, TRUE),
+    ('nadia.hassan@example.com',  '$2b$10$CwTycUXWue0Thq9StjUM0uJ8D0R6V1xQ9zG1yK5P8xV7W6M2N4Q6e', 'member', 2, NULL, TRUE),
+    ('youssef.adel@example.com',  '$2b$10$CwTycUXWue0Thq9StjUM0uJ8D0R6V1xQ9zG1yK5P8xV7W6M2N4Q6e', 'member', 3, NULL, TRUE),
+    ('salma.mahmoud@example.com', '$2b$10$CwTycUXWue0Thq9StjUM0uJ8D0R6V1xQ9zG1yK5P8xV7W6M2N4Q6e', 'member', 4, NULL, TRUE),
+    ('hossam.zaki@example.com',   '$2b$10$CwTycUXWue0Thq9StjUM0uJ8D0R6V1xQ9zG1yK5P8xV7W6M2N4Q6e', 'member', 5, NULL, TRUE),
+    ('laila.nabil@example.com',   '$2b$10$CwTycUXWue0Thq9StjUM0uJ8D0R6V1xQ9zG1yK5P8xV7W6M2N4Q6e', 'member', 6, NULL, TRUE),
+    ('mona.shawky@example.com',   '$2b$10$CwTycUXWue0Thq9StjUM0uJ8D0R6V1xQ9zG1yK5P8xV7W6M2N4Q6e', 'member', 7, NULL, TRUE),
+    ('ramy.lotfy@example.com',    '$2b$10$CwTycUXWue0Thq9StjUM0uJ8D0R6V1xQ9zG1yK5P8xV7W6M2N4Q6e', 'member', 8, NULL, TRUE),
+    ('sherif.kamel@example.com',  '$2b$10$CwTycUXWue0Thq9StjUM0uJ8D0R6V1xQ9zG1yK5P8xV7W6M2N4Q6e', 'member', 9, NULL, TRUE),
+    ('dina.gamil@example.com',    '$2b$10$CwTycUXWue0Thq9StjUM0uJ8D0R6V1xQ9zG1yK5P8xV7W6M2N4Q6e', 'member', 10, NULL, TRUE);
 
 -- 10. Historical Returned Loans — Returned On Time (9 Loans: IDs 1..9)
 -- 6 loans in October 2026 for Category 1 ('Computer Science') satisfy GROUP BY + HAVING (> 5)
@@ -993,7 +985,7 @@ Organize `queries.sql` with clear section headers matching the course rubric:
    - `DELETE`: Hard-delete a cancelled reservation (`DELETE FROM Reservation WHERE reservation_id = $1`) and hard-delete a newly added copy that has zero loan history.
    - `SELECT`: Search books by `ILIKE '%search%'` on title/author/ISBN, filtered by availability and ordered by publication year.
 2. **Required Advanced Queries:**
-   - **Multi-table JOIN:** All loans with Member Name, Book Title, Copy Shelf Location, and issuing Staff Name.
+   - **Multi-table JOIN:** All loans with Member Name, Book Title, and issuing Staff Name.
    - **Five Aggregates:** `COUNT` (total loans per member), `AVG` (average loan duration in days `AVG(return_date - loan_date)`), `SUM` (total paid and unpaid fines collected), and `MIN` / `MAX` (earliest and latest due dates among active loans).
    - **GROUP BY + HAVING:** Categories with more than 5 loans within a calendar month (`HAVING COUNT(l.loan_id) > 5`).
    - **Subqueries:** Members who have never borrowed a book (`NOT EXISTS`) and books that have never had any copy loaned.
@@ -1025,16 +1017,16 @@ Organize `queries.sql` with clear section headers matching the course rubric:
 
 ### 5.2 Authentication & RBAC Guards
 
-- **Login (`POST /api/auth/login`):** Verifies `bcrypt` hash, increments `failed_attempts` on mismatch (locking at `5` with HTTP `423`), and sets a 1-hour `httpOnly`, `SameSite=Lax` JWT cookie (`lms_token`).
-- **Guards (`JwtAuthGuard` & `RolesGuard`):** Verifies cookie JWT, checks live `User_Account.is_active` in PostgreSQL on every request, enforces `must_change_password` redirection (allowing only `/api/auth/change-password` and `/api/auth/logout`), and checks role permissions against the PRD matrix.
+- **Login (`POST /api/auth/login`):** Verifies `bcrypt` hash and sets a 1-hour `httpOnly`, `SameSite=Lax` JWT cookie (`lms_token`).
+- **Guards (`JwtAuthGuard` & `RolesGuard`):** Verifies cookie JWT, checks live `User_Account.is_active` in PostgreSQL on every request, and checks role permissions against the PRD matrix.
 
 ### 5.3 REST API Endpoints
 
 | Domain              | Endpoints                                                                                                                                                               | Roles & Notes                                                                                                                                                     |
 | :------------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Auth**            | `POST /api/auth/login`<br>`POST /api/auth/logout`<br>`POST /api/auth/change-password`<br>`GET /api/auth/me`                                                             | Public / All Authenticated. Updates `password_hash` and sets `must_change_password = FALSE`.                                                                      |
+| **Auth**            | `POST /api/auth/login`<br>`POST /api/auth/logout`<br>`POST /api/auth/change-password`<br>`GET /api/auth/me`                                                             | Public / All Authenticated. Updates `password_hash`.                                                                                                              |
 | **Catalog**         | `GET /api/books`, `GET /api/books/:id`<br>`POST /api/books`, `PATCH /api/books/:id`<br>`DELETE /api/books/:id`<br>`POST /api/books/:id/copies`, `PATCH /api/copies/:id` | Search: All Roles. Write: Staff/Admin. Soft Delete (`deleted_at = NOW()`): Admin. Staff can mark `Copy.status = 'lost'`.                                          |
-| **Members**         | `GET /api/members`, `POST /api/members`<br>`PATCH /api/members/:id`<br>`DELETE /api/members/:id`<br>`POST /api/members/:id/reset-password`                              | Own Profile: Member. Manage: Staff/Admin. Soft Delete: Admin. `POST /api/members` creates `Member` + `User_Account` with a temporary password in one transaction. |
+| **Members**         | `GET /api/members`, `POST /api/members`<br>`PATCH /api/members/:id`<br>`DELETE /api/members/:id`                              | Own Profile: Member. Manage: Staff/Admin. Soft Delete: Admin. `POST /api/members` creates `Member` + `User_Account` with a temporary password in one transaction. |
 | **Loans**           | `POST /api/loans/issue`<br>`POST /api/loans/:id/return`<br>`POST /api/loans/:id/renew`<br>`GET /api/loans`                                                              | Issue/Return: Staff/Admin (`issue` calls `SELECT issue_loan(...)` inside `withTransaction`). Renew/View Own: Member.                                              |
 | **Fines**           | `GET /api/fines`<br>`POST /api/fines/:id/pay`<br>`PATCH /api/fines/:id/waive`                                                                                           | View Own: Member. Pay (`paid = TRUE`): Staff/Admin. Waive/Adjust: Admin.                                                                                          |
 | **Reservations**    | `GET /api/reservations`<br>`POST /api/reservations`<br>`DELETE /api/reservations/:id`                                                                                   | Member (own) / Staff / Admin. `POST` verifies 0 available copies (`SQLSTATE 'P0005'`). `DELETE` executes a hard `DELETE` if unfulfilled.                          |
@@ -1046,7 +1038,7 @@ Organize `queries.sql` with clear section headers matching the course rubric:
 
 ### 6.1 Pre-Code Visual Design Plan (`docs/ui-design-plan.md`)
 
-Grounded in physical municipal/academic library artifacts—catalog drawers, call-number spine labels, and stamped date-due slips—rather than generic SaaS styling:
+Grounded in physical municipal/academic library artifacts—catalog drawers and stamped date-due slips—rather than generic SaaS styling:
 
 - **Named Color Palette (5 Hex Colors):**
   - **Index Card Ivory (`#F6F4EE`):** Primary background surface (crisp archival paper).
@@ -1057,9 +1049,9 @@ Grounded in physical municipal/academic library artifacts—catalog drawers, cal
 - **Typography:**
   - _Newsreader_ (semi-bold) for headings and book titles.
   - _Plus Jakarta Sans_ (400, 500, 600) for UI controls and body text (kept under 75 characters per line).
-  - _JetBrains Mono_ for shelf call numbers (`CS-101-A1`), ISBNs, and due-date stamps.
+  - _JetBrains Mono_ for ISBNs, and due-date stamps.
 - **Signature Element & Accessibility:**
-  - **Signature Element:** The **Due-Date Slip & Spine Call-Number Badge**, giving librarians instant scannability at the circulation desk.
+  - **Signature Element:** The **Due-Date Slip & Status Badge**, giving librarians instant scannability at the circulation desk.
   - **Accessible Status Badges:** Every copy status combines color + icon + text (`[● Available]`, `[↗ On Loan]`, `[⚑ Held]`, `[✕ Lost]`), respects `prefers-reduced-motion`, and maintains high contrast with visible keyboard focus rings.
 
 ### 6.2 Wireframes of Main Screens
@@ -1068,18 +1060,18 @@ Grounded in physical municipal/academic library artifacts—catalog drawers, cal
 
 ```text
 +-----------------------------------------------------------------------------------+
-| [LMS] Alexandria Municipal Library      Desk: Issue & Return | Catalog | Members  |
+| [LMS] Suez Canal University Library     Desk: Issue & Return | Catalog | Members  |
 +---------------------------------------+-------------------------------------------+
 | ISSUE A COPY                          | QUICK RETURN                              |
 |                                       |                                           |
-| Member ID or Email                    | Copy ID or Shelf Label                    |
+| Member ID or Email                    | Copy ID                                   |
 | [ omar.farouk@example.com       ] [v] | [ Copy #2 — Designing Data-Intensive    ] |
 |   Status: Active (Expires 2027-09-01) |                                           |
 |   Active Loans: 5 / 5 (Limit Reached) | Loaned to: Nadia Hassan                   |
 |                                       | Due Date:  2026-10-29 (19 DAYS LATE)      |
 | Copy ID or ISBN                       | Accrued Fine: 95.00 EGP (Auto-applied)    |
 | [ #13 — Intro to Algorithms (CLRS) ]  |                                           |
-|   Shelf: [CS-110-D1]  [● Available]   | [ Mark as returned ]                      |
+|   [● Available]                       | [ Mark as returned ]                      |
 |                                       |                                           |
 | Due Date Stamp: 2026-12-01 (14 days)  |-------------------------------------------|
 | [ Issue copy ]                        | RECENT DESK ACTIVITY                      |
@@ -1097,19 +1089,19 @@ Grounded in physical municipal/academic library artifacts—catalog drawers, cal
 | Find a book by title, author, or ISBN                                             |
 | [ Search catalog...                               ] [Category: All v] [x] Avail   |
 +-----------------------------------------------------------------------------------+
-| CALL NO.    | TITLE & AUTHORS                      | YEAR | AVAILABILITY | ACTION |
-|-------------+--------------------------------------+------+--------------+--------|
-| [CS-101-A1] | Designing Data-Intensive Appl...     | 2017 | [↗ 0 of 2]   | [Reserve|
-|             | Martin Kleppmann                     |      |  All Loaned  |  title]|
-|-------------+--------------------------------------+------+--------------+--------|
-| [CS-110-D1] | Introduction to Algorithms (CLRS)    | 2022 | [● 2 of 2]   | View   |
-|             | Harold Abelson                       |      |  Available   |        |
+| TITLE & AUTHORS                      | YEAR | AVAILABILITY | ACTION |
++--------------------------------------+------+--------------+--------+
+| Designing Data-Intensive Appl...     | 2017 | [↗ 0 of 2]   | [Reserve|
+| Martin Kleppmann                     |      |  All Loaned  |  title]|
++--------------------------------------+------+--------------+--------+
+| Introduction to Algorithms (CLRS)    | 2022 | [● 2 of 2]   | View   |
+| Harold Abelson                       |      |  Available   |        |
 +-----------------------------------------------------------------------------------+
 ```
 
 ### 6.3 Role-Based Front-End Routing (`apps/web/src/router.tsx`)
 
-- `/login` & `/change-password`: Sign-in form; forces password update if `must_change_password === true`.
+- `/login` & `/change-password`: Sign-in form and password update page.
 - **Member Routes (`/catalog`, `/books/:id`, `/my-loans`, `/my-reservations`, `/profile`):** Debounced search, availability filter, "Renew loan" button, and "Reserve title" button (visible only when `available_copies === 0`).
 - **Staff Routes (`/staff/desk`, `/staff/members`, `/staff/catalog`, `/staff/fines`, `/staff/reports`):** Split-pane Circulation Desk, Member registration modal (displays temporary password once), Fine payment recording, and operational reports.
 - **Admin Routes (`/admin/dashboard`, `/admin/reports`, `/admin/staff-accounts`):** Full metrics dashboard (overdue count, unpaid fines total, top 10 borrowed titles, monthly category breakdown), fine waiver action, soft-delete controls, and staff account/role management.
@@ -1158,3 +1150,52 @@ docker exec -it lms-postgres psql -U lms_user -d lms_db -c "
 | **M2: DB Logic & Seed**      | `db/repeatable/R__programmable_objects.sql`, `db/seed/seed.sql`, `db/queries/queries.sql`    | All triggers, `issue_loan`, and views load cleanly; seed script populates all required counts; `db-rules.spec.ts` passes 100%.                   |
 | **M3: NestJS API**           | `apps/api` (Auth, Catalog, Members, Loans, Fines, Reservations, Reports)                     | All endpoints enforce the role permissions table; `PgExceptionFilter` maps all custom SQLSTATE codes; `api-e2e.spec.ts` passes 100%.             |
 | **M4: React UI & Full Demo** | `docs/ui-design-plan.md`, `apps/web` (Member, Staff, Admin portals), `README.md`             | `docker compose --profile full up` starts the complete system from scratch; all acceptance checklist items in Section 7 of the PRD are verified. |
+
+---
+
+## 9. Six-Person Work Division (Database-First)
+
+The project is a database course deliverable with an optional web demonstration. Grade and review the PostgreSQL design, integrity rules, SQL operations, and reports as the core outcome. The current implementation uses PostgreSQL, Flyway, and a NestJS API, but equivalent technologies are acceptable if the team changes them. Keep a single agreed schema and API contract so each owner can build a useful, reviewable part independently.
+
+### 9.1 Shared rules for parallel work
+
+- Use `docs/erd.mmd` and `docs/data-dictionary.md` as the design contract. Update both when a schema decision changes, then update the migration and SQL examples in the same change.
+- Database changes go through `db/migrations/` or `db/repeatable/`; do not rely on manual database edits or ORM schema synchronization.
+- Each contribution must include its own deliverable, a short run/use note, and an acceptance check. Use the existing table names and SQLSTATE conventions unless the team records an intentional change.
+- Integrate in this order: approved ERD and dictionary, schema migration, programmable database behavior, seed and graded queries, API, then optional UI/demo. API work can proceed against the agreed schema and endpoint contract while the database owners implement it.
+- To avoid file conflicts, each person owns the paths listed below. Changes spanning owners are coordinated through a small agreed interface or review, not simultaneous edits to the same files.
+
+### 9.2 Assignments
+
+| Person                                                 |  Weight   | Owns                                                                                | Self-contained deliverable and acceptance                                                                                                                                                                                                                                                                                                                                                                                           |
+| :----------------------------------------------------- | :-------: | :---------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **1 — Data model and integrity lead**                  | **1.25×** | `docs/erd.mmd`, `docs/data-dictionary.md`, schema design review                     | Deliver the normalized entity model for catalog, copies, members, staff, loans, fines, reservations, and accounts. Document attributes, PK/FK/UK/NOT NULL/CHECK rules, cardinality, participation, and delete/update behavior. Acceptance: diagram and dictionary agree with each other and with the final schema; all required entities and relationship cardinalities are explained.                                              |
+| **2 — PostgreSQL schema and performance lead**         | **1.25×** | `db/migrations/`, schema dump coordination                                          | Implement types, tables, keys, constraints, referential actions, and justified indexes in versioned migrations. Keep the migration reproducible from an empty database; coordinate schema dump generation for `db/queries/schema.sql`. Acceptance: migration applies cleanly to an empty PostgreSQL database and enforces the documented structural rules.                                                                          |
+| **3 — Database behavior and transactions**             | **1.0×**  | `db/repeatable/`, database behavior notes and SQLSTATE contract                     | Implement database-side business rules: loan issue/renewal, reservation queue transitions, copy state changes, and fine calculation as appropriate; use triggers/functions and transactions where they improve integrity. Document each rule and expected failure. Acceptance: normal and rejected cases demonstrate the rules, including concurrency-sensitive loan/copy behavior; SQLSTATE errors are documented for API mapping. |
+| **4 — Seed data and SQL course deliverables**          | **1.0×**  | `db/seed/`, `db/queries/queries.sql`                                                | Produce deterministic, relationally consistent sample data and a readable SQL workbook covering INSERT/SELECT/UPDATE/DELETE, search/filter/sort, joins, COUNT/SUM/AVG/MIN/MAX, GROUP BY/HAVING, subqueries, and useful library reports. Acceptance: examples run against the migrated schema and seed data; reports return meaningful results and destructive examples are clearly scoped or rolled back.                           |
+| **5 — Backend/API and database integration**           | **1.0×**  | `apps/api/`, shared API contract contribution                                       | Implement the NestJS API using parameterized SQL and the agreed schema. Cover catalog/member CRUD, circulation (loans and returns), fines/reservations, reports, validation, and role checks; translate database errors into clear HTTP responses. Acceptance: endpoints exercise the database rather than duplicating its integrity rules, and API documentation/examples show the main workflows and permissions.                 |
+| **6 — Verification, documentation, and optional demo** | **1.0×**  | `apps/api/test/`, `README.md`, `docs/ui-design-plan.md`, `apps/web/` if time allows | Own the end-to-end demonstration and verification guide. Check schema constraints and database rules through reproducible scenarios, document setup and report execution, and build a small UI only after database/API milestones are stable. Acceptance: a reviewer can start the database, apply migrations, load seed data, execute SQL reports, and demonstrate core API flows from the written instructions.                   |
+
+**Weighting:** Persons 1 and 2 carry extra weight because the ER model and relational schema are the foundation for every other contribution. This does not make their work exclusive: all members review schema changes before they are treated as the shared contract. If the course requires equal grading, use these weights only to balance workload, not to alter official marks.
+
+### 9.3 Minimum database-first completion gate
+
+Before spending significant time on the web interface, the team should be able to show:
+
+1. An ER diagram designed before implementation, with entity attributes, keys, relationship cardinality, and participation documented.
+2. A reproducible schema with appropriate PostgreSQL data types, primary/foreign/unique keys, NOT NULL and CHECK constraints, and justified delete/update behavior.
+3. Seed data plus demonstrable CRUD and search queries; multi-table joins; all required aggregate functions; GROUP BY/HAVING; subqueries; and operational reports such as overdue loans, unpaid fines, popular titles, and availability.
+4. At least one useful advanced database feature (views, indexes, functions/procedures, triggers, or transactional circulation) explained and demonstrated. The proposed implementation includes several; prioritize correctness and explainability over feature count.
+5. A backend path for the principal workflows that uses the database, validates inputs, and presents database rule failures clearly. A front end is a bonus and can remain a small demonstration if time is limited.
+
+### 9.4 Suggested integration checkpoints
+
+| Checkpoint                        | Owners leading             | Reviewable result                                                                    |
+| :-------------------------------- | :------------------------- | :----------------------------------------------------------------------------------- |
+| **A. Model approved**             | 1, with review by all      | ERD, data dictionary, relationship assumptions, and agreed table contract            |
+| **B. Schema reproducible**        | 2, reviewed by 1 and 3     | Migration and indexes apply to a clean database; schema dump is current              |
+| **C. Rules and SQL demonstrated** | 3 and 4                    | Seeded workflows, database rules, CRUD/advanced queries, and reports                 |
+| **D. Backend integrated**         | 5, with 3 for rule mapping | Main API workflows operate against PostgreSQL and expose understandable errors       |
+| **E. Submission ready**           | 6, with all owners         | Reproducible setup/demo guide, completed acceptance checks, optional web walkthrough |
+
+The current repository already contains the main artifacts for these checkpoints (`docs/erd.mmd`, `docs/data-dictionary.md`, `db/migrations/`, `db/repeatable/`, `db/seed/`, `db/queries/`, `apps/api/`, and `apps/web/`). Treat this division as ownership and completion guidance for the existing implementation, not as a requirement to recreate those folders from scratch.

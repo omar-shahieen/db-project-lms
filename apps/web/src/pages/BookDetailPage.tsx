@@ -1,143 +1,160 @@
-import {
-  Button,
-  Group,
-  Paper,
-  Stack,
-  Table,
-  Text,
-  Title,
-} from '@mantine/core';
-import { notifications } from '@mantine/notifications';
+import { useState } from 'react';
+import { Button, Group, Paper, SimpleGrid, Stack, Table, Text, Title } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { BookDetail } from '@library-lms/shared';
+import type { BookCopy, BookDetail } from '@library-lms/shared';
+import { ArrowLeft, Pencil, Plus } from 'lucide-react';
 import { Link, useParams } from 'react-router';
-import { apiFetch, ApiError } from '../lib/api';
+import { BookCover } from '../components/BookCover';
+import { EditBookModal } from '../components/EditBookModal';
+import { CopyStatusBadge } from '../components/StatusBadges';
+import { DataTable } from '../components/ui';
+import { apiFetch } from '../lib/api';
 import { useAuth } from '../lib/auth-context';
-import { CopyStatusBadge, SpineCallNumber } from '../components/StatusBadges';
+import { notifyError, notifySuccess } from '../lib/notify';
+import { useReserve } from '../lib/use-reserve';
 
 export function BookDetailPage() {
   const { id } = useParams();
   const { user } = useAuth();
+  const reserve = useReserve();
   const queryClient = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const isStaff = user?.role === 'staff' || user?.role === 'admin';
+
+  const copyChanged = (message: string) => () => {
+    notifySuccess(message);
+    queryClient.invalidateQueries({ queryKey: ['books'] });
+  };
+  const addCopy = useMutation({
+    mutationFn: () => apiFetch(`/api/books/${id}/copies`, { method: 'POST' }),
+    onSuccess: copyChanged('Copy added'),
+    onError: notifyError,
+  });
+  const setStatus = useMutation({
+    mutationFn: ({ copyId, status }: Pick<BookCopy, 'copyId' | 'status'>) =>
+      apiFetch(`/api/copies/${copyId}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+    onSuccess: copyChanged('Copy updated'),
+    onError: notifyError,
+  });
 
   const bookQuery = useQuery({
     queryKey: ['books', id],
     queryFn: () => apiFetch<BookDetail>(`/api/books/${id}`),
   });
 
-  const reserveMutation = useMutation({
-    mutationFn: (bookId: number) =>
-      apiFetch('/api/reservations', {
-        method: 'POST',
-        body: JSON.stringify({ bookId }),
-      }),
-    onSuccess: () => {
-      notifications.show({
-        title: 'Reservation placed',
-        message: 'You are in the queue for the next returned copy.',
-        color: 'buckram',
-      });
-      queryClient.invalidateQueries({ queryKey: ['reservations'] });
-    },
-    onError: (err) => {
-      notifications.show({
-        title: 'Reservation failed',
-        message: err instanceof ApiError ? err.message : 'Request failed',
-        color: 'crimson',
-      });
-    },
-  });
-
   const book = bookQuery.data;
   if (!book) {
-    return <Text>Loading catalog record...</Text>;
+    return <Text>{bookQuery.isError ? 'Book not found.' : 'Loading...'}</Text>;
   }
 
-  return (
-    <Stack gap="md">
-      <Group justify="space-between">
-        <div>
-          <Button
-            component={Link}
-            to={user?.role === 'member' ? '/catalog' : '/staff/catalog'}
-            variant="subtle"
-            color="dark"
-            size="xs"
-            mb="xs"
-          >
-            ← Back to Catalog
-          </Button>
-          <Title order={2}>{book.title}</Title>
-          <Text size="sm" c="dimmed">
-            {book.authors} · {book.publisherName} ({book.publicationYear ?? 'N/A'})
-          </Text>
-        </div>
+  const details: [string, string | number | null][] = [
+    ['Category', book.categoryName],
+    ['ISBN', book.isbn],
+    ['Publisher', book.publisherName],
+    ['Published', book.publicationYear],
+    ['Edition', book.edition],
+    ['Pages', book.pageCount],
+    ['Language', book.language],
+    ['Rating', book.rating === null ? null : `${book.rating.toFixed(1)} / 5`],
+  ];
 
+  return (
+    <Stack>
+      <Group justify="space-between">
+        <Button
+          component={Link}
+          to={user?.role === 'member' ? '/catalog' : '/staff/catalog'}
+          variant="subtle"
+          color="gray"
+          leftSection={<ArrowLeft size={16} />}
+        >
+          Back
+        </Button>
+        {isStaff && (
+          <Group gap="xs">
+            <Button variant="light" leftSection={<Pencil size={16} />} onClick={() => setEditing(true)}>
+              Edit book
+            </Button>
+            <Button leftSection={<Plus size={16} />} loading={addCopy.isPending} onClick={() => addCopy.mutate()}>
+              Add copy
+            </Button>
+          </Group>
+        )}
         {user?.role === 'member' && book.availableCopies === 0 && (
-          <Button
-            color="brass"
-            loading={reserveMutation.isPending}
-            onClick={() => reserveMutation.mutate(book.bookId)}
-          >
-            Reserve title
+          <Button color="brass" loading={reserve.isPending} onClick={() => reserve.mutate(book.bookId)}>
+            Reserve
           </Button>
         )}
       </Group>
 
-      <Paper className="lms-card" p="md" radius="xs">
-        <Group gap="xl">
-          <div>
-            <Text size="xs" c="dimmed">
-              ISBN
-            </Text>
-            <Text ff="monospace" fw={600}>
-              {book.isbn}
-            </Text>
-          </div>
-          <div>
-            <Text size="xs" c="dimmed">
-              Category
-            </Text>
-            <Text fw={500}>{book.categoryName}</Text>
-          </div>
-          <div>
-            <Text size="xs" c="dimmed">
-              Copies Available
-            </Text>
-            <Text fw={600}>
-              {book.availableCopies} / {book.totalCopies}
-            </Text>
-          </div>
+      <Paper withBorder p="lg">
+        <Group align="flex-start" gap="xl">
+          <BookCover isbn={book.isbn} title={book.title} size="xl" />
+          <Stack flex="1 1 300px">
+            <div>
+              <Title order={2}>{book.title}</Title>
+              <Text c="dimmed">{book.authors}</Text>
+            </div>
+            <Text size="sm">{book.description}</Text>
+            <SimpleGrid cols={{ base: 2, md: 4 }}>
+              {details.map(([label, value]) => (
+                <div key={label}>
+                  <Text size="xs" c="dimmed">
+                    {label}
+                  </Text>
+                  <Text size="sm" fw={600}>
+                    {value ?? '—'}
+                  </Text>
+                </div>
+              ))}
+            </SimpleGrid>
+          </Stack>
         </Group>
       </Paper>
 
-      <Paper className="lms-card" p="md" radius="xs">
-        <Title order={4} mb="sm">
-          Physical Copies
-        </Title>
-        <Table>
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>Copy ID</Table.Th>
-              <Table.Th>Shelf Call Number</Table.Th>
-              <Table.Th>Status</Table.Th>
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {book.copies.map((cp) => (
-              <Table.Tr key={cp.copyId}>
-                <Table.Td>#{cp.copyId}</Table.Td>
+      {/* Copy numbers are only useful at the desk; everyone else just needs the count */}
+      {isStaff ? (
+        <>
+          <Title order={4}>
+            Copies ({book.availableCopies} of {book.totalCopies} available)
+          </Title>
+          <DataTable columns={['Copy', 'Status', 'Action']}>
+            {book.copies.map((copy) => (
+              <Table.Tr key={copy.copyId}>
+                <Table.Td ff="monospace">#{copy.copyId}</Table.Td>
                 <Table.Td>
-                  <SpineCallNumber location={cp.shelfLocation} />
+                  <CopyStatusBadge status={copy.status} />
                 </Table.Td>
                 <Table.Td>
-                  <CopyStatusBadge status={cp.status} />
+                  {/* Loaned and held copies change through circulation, not by hand */}
+                  {(copy.status === 'available' || copy.status === 'lost') && (
+                    <Button
+                      size="xs"
+                      variant="light"
+                      color={copy.status === 'lost' ? 'buckram' : 'crimson'}
+                      loading={setStatus.isPending && setStatus.variables.copyId === copy.copyId}
+                      onClick={() =>
+                        setStatus.mutate({
+                          copyId: copy.copyId,
+                          status: copy.status === 'lost' ? 'available' : 'lost',
+                        })
+                      }
+                    >
+                      {copy.status === 'lost' ? 'Mark found' : 'Mark lost'}
+                    </Button>
+                  )}
                 </Table.Td>
               </Table.Tr>
             ))}
-          </Table.Tbody>
-        </Table>
-      </Paper>
+          </DataTable>
+        </>
+      ) : (
+        <Text fw={600}>
+          {book.availableCopies} of {book.totalCopies} copies available
+        </Text>
+      )}
+
+      {editing && <EditBookModal book={book} onClose={() => setEditing(false)} />}
     </Stack>
   );
 }

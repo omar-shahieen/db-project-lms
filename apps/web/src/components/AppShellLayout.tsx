@@ -1,116 +1,112 @@
+import { AppShell, Burger, Button, Container, Group, Image, NavLink, Text } from '@mantine/core';
+import { useDisclosure } from '@mantine/hooks';
+import type { AccountRole } from '@library-lms/shared';
 import {
-  Anchor,
-  AppShell,
-  Badge,
-  Button,
-  Container,
-  Group,
-  Text,
-  Title,
-} from '@mantine/core';
+  ArrowLeftRight,
+  BarChart3,
+  BookMarked,
+  BookOpen,
+  CalendarClock,
+  CreditCard,
+  Library,
+  LogOut,
+  ShieldCheck,
+  UserCircle,
+  Users,
+} from 'lucide-react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../lib/auth-context';
+import { useLibraryName } from '../lib/library';
+
+const ALL: AccountRole[] = ['member', 'staff', 'admin'];
+const STAFF: AccountRole[] = ['staff', 'admin'];
+
+const NAV_ITEMS = [
+  { to: '/admin/dashboard', label: 'Dashboard', icon: BarChart3, roles: ['admin'] },
+  { to: '/staff/desk', label: 'Circulation', icon: ArrowLeftRight, roles: STAFF },
+  { to: '/catalog', label: 'Catalog', icon: Library, roles: ALL },
+  { to: '/staff/catalog', label: 'Manage Books', icon: BookOpen, roles: STAFF },
+  { to: '/staff/members', label: 'Members', icon: Users, roles: STAFF },
+  { to: '/staff/fines', label: 'Fines', icon: CreditCard, roles: STAFF },
+  { to: '/staff/reports', label: 'Reports', icon: BarChart3, roles: ['staff'] },
+  { to: '/admin/staff-accounts', label: 'Staff Accounts', icon: ShieldCheck, roles: ['admin'] },
+  { to: '/my-loans', label: 'My Loans', icon: BookMarked, roles: ['member'] },
+  { to: '/my-reservations', label: 'My Holds', icon: CalendarClock, roles: ['member'] },
+  { to: '/profile', label: 'Profile', icon: UserCircle, roles: ALL },
+];
 
 export function AppShellLayout() {
   const { user, logout } = useAuth();
-  const location = useLocation();
+  const libraryName = useLibraryName();
+  const { pathname } = useLocation();
   const navigate = useNavigate();
+  const [opened, { toggle, close }] = useDisclosure();
 
   const handleLogout = async () => {
     await logout();
     navigate('/login');
   };
 
-  const navLinks: { to: string; label: string }[] = [];
-  if (user?.role === 'member') {
-    navLinks.push(
-      { to: '/catalog', label: 'Catalog' },
-      { to: '/my-loans', label: 'My Loans' },
-      { to: '/my-reservations', label: 'My Holds' },
-      { to: '/profile', label: 'Profile' },
-    );
-  } else if (user?.role === 'staff') {
-    navLinks.push(
-      { to: '/staff/desk', label: 'Circulation Desk' },
-      { to: '/staff/catalog', label: 'Catalog' },
-      { to: '/staff/members', label: 'Members' },
-      { to: '/staff/fines', label: 'Fines' },
-      { to: '/staff/reports', label: 'Reports' },
-    );
-  } else if (user?.role === 'admin') {
-    navLinks.push(
-      { to: '/admin/dashboard', label: 'Dashboard' },
-      { to: '/staff/desk', label: 'Circulation Desk' },
-      { to: '/staff/catalog', label: 'Catalog' },
-      { to: '/staff/members', label: 'Members' },
-      { to: '/staff/fines', label: 'Fines' },
-      { to: '/admin/reports', label: 'Reports' },
-      { to: '/admin/staff-accounts', label: 'Staff Accounts' },
-    );
-  }
+  const links = NAV_ITEMS.filter((item) => user && (item.roles as string[]).includes(user.role));
+  // A book page belongs to the catalog section
+  const activePath = pathname.startsWith('/books/') ? '/catalog' : pathname;
 
   return (
-    <AppShell header={{ height: 64 }} padding="md">
-      <AppShell.Header
-        style={{
-          backgroundColor: 'var(--lms-paper)',
-          borderBottom: '1px solid var(--lms-ink)',
-        }}
-      >
-        <Container size="xl" h="100%">
-          <Group justify="space-between" h="100%" wrap="nowrap">
-            <Group gap="lg">
-              <Group gap="xs">
-                <span className="lms-spine-label">LMS</span>
-                <Title order={4} style={{ color: 'var(--lms-ink)' }}>
-                  Alexandria Municipal Library
-                </Title>
-              </Group>
-
-              <Group gap="md" visibleFrom="sm">
-                {navLinks.map((item) => {
-                  const active = location.pathname === item.to;
-                  return (
-                    <Anchor
-                      key={item.to}
-                      component={Link}
-                      to={item.to}
-                      fw={active ? 700 : 500}
-                      c={active ? 'buckram.6' : 'dark.8'}
-                      underline={active ? 'always' : 'hover'}
-                      size="sm"
-                    >
-                      {item.label}
-                    </Anchor>
-                  );
-                })}
-              </Group>
-            </Group>
-
-            {user && (
-              <Group gap="sm">
-                <Text size="sm" fw={500} visibleFrom="md">
-                  {user.displayName}
-                </Text>
-                <Badge variant="light" color="buckram" radius="xs">
-                  {user.role.toUpperCase()}
-                </Badge>
-                <Button
-                  variant="outline"
-                  color="dark"
-                  size="xs"
-                  onClick={handleLogout}
-                >
-                  Sign out
-                </Button>
-              </Group>
-            )}
+    <AppShell
+      header={{ height: 56 }}
+      navbar={{ width: 220, breakpoint: 'sm', collapsed: { mobile: !opened } }}
+      padding="md"
+    >
+      <AppShell.Header>
+        <Group h="100%" px="md" justify="space-between" wrap="nowrap">
+          <Group gap="sm" wrap="nowrap" miw={0}>
+            <Burger
+              opened={opened}
+              onClick={toggle}
+              hiddenFrom="sm"
+              size="sm"
+              aria-label="Toggle navigation"
+            />
+            <Image src="/logo.png" alt="" w={44} h={44} />
+            <Text fw={700} truncate>
+              {libraryName}
+            </Text>
           </Group>
-        </Container>
+          {user && (
+            <Group gap="sm" wrap="nowrap">
+              <Text size="sm" c="dimmed" visibleFrom="sm">
+                {user.displayName}
+              </Text>
+              <Button
+                variant="subtle"
+                color="gray"
+                size="xs"
+                leftSection={<LogOut size={14} />}
+                onClick={handleLogout}
+              >
+                Sign out
+              </Button>
+            </Group>
+          )}
+        </Group>
       </AppShell.Header>
 
+      <AppShell.Navbar p="sm">
+        {links.map(({ to, label, icon: Icon }) => (
+          <NavLink
+            key={to}
+            component={Link}
+            to={to}
+            onClick={close}
+            label={label}
+            leftSection={<Icon size={18} />}
+            active={activePath === to}
+          />
+        ))}
+      </AppShell.Navbar>
+
       <AppShell.Main>
-        <Container size="xl" py="md">
+        <Container size="lg" px={0}>
           <Outlet />
         </Container>
       </AppShell.Main>

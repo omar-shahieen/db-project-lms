@@ -1,6 +1,22 @@
 import { z } from 'zod';
 import { ACCOUNT_ROLES, COPY_STATUSES } from './enums';
 
+/** Input limits, shared so form controls and validation cannot drift apart. */
+export const LIMITS = {
+  passwordMinLength: 8,
+  publicationYearMin: 1450,
+  publicationYearMax: 2100,
+  initialCopiesMax: 50,
+} as const;
+
+const publicationYear = z
+  .number()
+  .int()
+  .min(LIMITS.publicationYearMin)
+  .max(LIMITS.publicationYearMax)
+  .optional()
+  .nullable();
+
 // Auth
 export const loginSchema = z.object({
   email: z.string().email('Enter a valid email address'),
@@ -12,7 +28,10 @@ export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Current password is required'),
   newPassword: z
     .string()
-    .min(8, 'New password must be at least 8 characters')
+    .min(
+      LIMITS.passwordMinLength,
+      `New password must be at least ${LIMITS.passwordMinLength} characters`,
+    )
     .max(100),
 });
 export type ChangePasswordDto = z.infer<typeof changePasswordSchema>;
@@ -21,37 +40,25 @@ export type ChangePasswordDto = z.infer<typeof changePasswordSchema>;
 export const createBookSchema = z.object({
   isbn: z.string().min(10).max(20),
   title: z.string().min(1).max(255),
-  publicationYear: z.number().int().min(1450).max(2100).optional().nullable(),
+  publicationYear,
   categoryId: z.number().int().positive(),
   publisherId: z.number().int().positive(),
   authorIds: z.array(z.number().int().positive()).min(1, 'Select at least one author'),
-  initialCopies: z
-    .array(
-      z.object({
-        shelfLocation: z.string().min(1).max(50),
-      }),
-    )
-    .optional(),
+  initialCopyCount: z.number().int().min(0).max(LIMITS.initialCopiesMax).optional(),
 });
 export type CreateBookDto = z.infer<typeof createBookSchema>;
 
 export const updateBookSchema = z.object({
   title: z.string().min(1).max(255).optional(),
-  publicationYear: z.number().int().min(1450).max(2100).optional().nullable(),
+  publicationYear,
   categoryId: z.number().int().positive().optional(),
   publisherId: z.number().int().positive().optional(),
   authorIds: z.array(z.number().int().positive()).min(1).optional(),
 });
 export type UpdateBookDto = z.infer<typeof updateBookSchema>;
 
-export const createCopySchema = z.object({
-  shelfLocation: z.string().min(1).max(50),
-});
-export type CreateCopyDto = z.infer<typeof createCopySchema>;
-
 export const updateCopySchema = z.object({
-  shelfLocation: z.string().min(1).max(50).optional(),
-  status: z.enum(COPY_STATUSES).optional(),
+  status: z.enum(COPY_STATUSES),
 });
 export type UpdateCopyDto = z.infer<typeof updateCopySchema>;
 

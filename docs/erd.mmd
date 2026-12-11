@@ -8,10 +8,9 @@ erDiagram
     MEMBER ||--o{ RESERVATION : "places (1:N, Reservation total)"
     MEMBER ||--o{ LOAN : "borrows (1:N, Loan total)"
     COPY ||--o{ LOAN : "loaned in (1:N, Loan total)"
-    STAFF ||--o{ LOAN : "issues (1:N, Loan total)"
+    USER_ACCOUNT ||--o{ LOAN : "issues (1:N, Loan total)"
     LOAN ||--o| FINE : "incurs (1:0..1, Fine total)"
     MEMBER ||--o| USER_ACCOUNT : "authenticates via (1:0..1)"
-    STAFF ||--o| USER_ACCOUNT : "authenticates via (1:0..1)"
 
     CATEGORY {
         int category_id PK
@@ -29,6 +28,11 @@ erDiagram
         int category_id FK "NOT NULL"
         int publisher_id FK "NOT NULL"
         timestamptz deleted_at "Nullable (Soft Delete)"
+        text description "Nullable"
+        int page_count "Nullable"
+        varchar language "Nullable"
+        varchar edition "Nullable"
+        numeric rating "Nullable (0-5)"
     }
     AUTHOR {
         int author_id PK
@@ -42,30 +46,22 @@ erDiagram
     COPY {
         int copy_id PK
         int book_id FK "NOT NULL"
-        varchar shelf_location "NOT NULL"
         enum status "available | loaned | reserved | lost"
         timestamptz deleted_at "Nullable (Soft Delete)"
     }
     MEMBER {
         int member_id PK
         varchar name "NOT NULL"
-        varchar email UK "NOT NULL"
         varchar phone
         date join_date "NOT NULL"
         date membership_expiry "CHECK > join_date"
         timestamptz deleted_at "Nullable (Soft Delete)"
     }
-    STAFF {
-        int staff_id PK
-        varchar name "NOT NULL"
-        varchar role "NOT NULL"
-        boolean is_active "DEFAULT true"
-    }
     LOAN {
         int loan_id PK
         int copy_id FK "NOT NULL"
         int member_id FK "NOT NULL"
-        int staff_id FK "NOT NULL"
+        int issued_by FK "NOT NULL"
         date loan_date "NOT NULL"
         date due_date "CHECK > loan_date"
         date return_date "Nullable"
@@ -92,9 +88,8 @@ erDiagram
         varchar password_hash "NOT NULL (bcrypt)"
         enum role "member | staff | admin"
         int member_id FK, UK "Nullable"
-        int staff_id FK, UK "Nullable"
+        varchar name "Staff and admin only"
+        varchar job_title "Staff and admin only"
         boolean is_active "DEFAULT true"
-        boolean must_change_password "DEFAULT true"
-        int failed_attempts "DEFAULT 0"
         timestamptz created_at "DEFAULT now()"
     }

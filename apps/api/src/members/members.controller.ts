@@ -67,11 +67,4 @@ export class MembersController {
   async deleteMember(@Param('id', ParseIntPipe) id: number): Promise<void> {
     await this.membersService.softDeleteMember(id);
   }
-
-  @Post(':id/reset-password')
-  @Roles('staff', 'admin')
-  @HttpCode(HttpStatus.OK)
-  resetPassword(@Param('id', ParseIntPipe) id: number) {
-    return this.membersService.resetPassword(id);
-  }
 }

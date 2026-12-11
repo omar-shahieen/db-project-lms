@@ -20,7 +20,7 @@ const PG_ERROR_MAP: Record<string, PgMappedError> = {
   },
   P0002: {
     status: HttpStatus.CONFLICT,
-    message: 'This member already has 5 active loans. Return a copy first.',
+    message: 'This member has reached the active loan limit. Return a copy first.',
   },
   P0003: {
     status: HttpStatus.CONFLICT,
@@ -30,12 +30,20 @@ const PG_ERROR_MAP: Record<string, PgMappedError> = {
   P0004: {
     status: HttpStatus.CONFLICT,
     message:
-      'This loan cannot be renewed (already renewed once, overdue, or reserved by another member).',
+      'This loan cannot be renewed (renewal limit reached, overdue, or reserved by another member).',
   },
   P0005: {
     status: HttpStatus.CONFLICT,
     message:
       'A copy of this title is currently available on the shelf; issue it directly instead of reserving.',
+  },
+  P0006: {
+    status: HttpStatus.CONFLICT,
+    message: 'This member already has a hold on this title.',
+  },
+  P0007: {
+    status: HttpStatus.CONFLICT,
+    message: 'This record cannot be removed while books are still on loan.',
   },
   '23505': {
     status: HttpStatus.CONFLICT,
@@ -63,7 +71,8 @@ export class PgExceptionFilter implements ExceptionFilter {
       response.status(mapped.status).json({
         statusCode: mapped.status,
         code,
-        message: mapped.message,
+        // The database supplies a DETAIL when the message depends on a policy value
+        message: (code.startsWith('P') && exception.detail) || mapped.message,
       });
       return;
     }

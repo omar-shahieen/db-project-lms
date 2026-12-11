@@ -1,5 +1,6 @@
 import {
   Body,
+  ConflictException,
   Controller,
   Get,
   Inject,
@@ -7,6 +8,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Req,
 } from '@nestjs/common';
 import {
   createStaffSchema,
@@ -14,6 +16,7 @@ import {
   type CreateStaffDto,
   type UpdateAccountDto,
 } from '@library-lms/shared';
+import type { AuthenticatedRequest } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { ReportsAdminService } from './reports-admin.service';
@@ -28,12 +31,6 @@ export class ReportsAdminController {
   @Roles('staff', 'admin')
   getOverdueReport() {
     return this.service.getOverdueReport();
-  }
-
-  @Get('reports/availability')
-  @Roles('staff', 'admin')
-  getAvailabilityReport() {
-    return this.service.getAvailabilityReport();
   }
 
   @Get('reports/dashboard')
@@ -61,7 +58,14 @@ export class ReportsAdminController {
   updateAccount(
     @Param('id', ParseIntPipe) id: number,
     @Body(new ZodValidationPipe(updateAccountSchema)) dto: UpdateAccountDto,
+    @Req() req: AuthenticatedRequest,
   ) {
+    if (
+      id === req.user.userId &&
+      (dto.isActive === false || (dto.role && dto.role !== 'admin'))
+    ) {
+      throw new ConflictException('You cannot deactivate or demote your own account.');
+    }
     return this.service.updateAccount(id, dto);
   }
 }

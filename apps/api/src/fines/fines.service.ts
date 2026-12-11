@@ -30,7 +30,7 @@ export class FinesService {
       loan_id: number;
       member_id: number;
       member_name: string;
-      member_email: string;
+      member_email: string | null;
       book_title: string;
       due_date: string;
       return_date: string | null;
@@ -42,7 +42,7 @@ export class FinesService {
          f.loan_id,
          m.member_id,
          m.name AS member_name,
-         m.email AS member_email,
+         ua.email AS member_email,
          b.title AS book_title,
          TO_CHAR(l.due_date, 'YYYY-MM-DD') AS due_date,
          TO_CHAR(l.return_date, 'YYYY-MM-DD') AS return_date,
@@ -51,6 +51,7 @@ export class FinesService {
        FROM fine f
        JOIN loan l ON l.loan_id = f.loan_id
        JOIN member m ON m.member_id = l.member_id
+       LEFT JOIN user_account ua ON ua.member_id = m.member_id
        JOIN copy cp ON cp.copy_id = l.copy_id
        JOIN book b ON b.book_id = cp.book_id
        ${where}

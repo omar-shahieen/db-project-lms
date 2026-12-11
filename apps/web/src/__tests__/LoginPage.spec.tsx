@@ -39,9 +39,12 @@ describe('LoginPage', () => {
     mockNavigate.mockReset();
   });
 
-  it('validates form errors and shows locked-account banner on HTTP 423', async () => {
+  it('validates form errors and shows sign-in failed banner on HTTP 401', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
-      const url = typeof input === 'string' ? input : input.url;
+      const url = input instanceof Request ? input.url : String(input);
+      if (url.includes('/api/books/featured')) {
+        return Promise.resolve(new Response('[]', { status: 200 }));
+      }
       if (url.includes('/api/auth/me')) {
         return Promise.resolve(new Response(null, { status: 401 }));
       }
@@ -49,10 +52,9 @@ describe('LoginPage', () => {
         return Promise.resolve(
           new Response(
             JSON.stringify({
-              message:
-                'Account locked after 5 failed login attempts. Contact a librarian.',
+              message: 'Invalid email or password.',
             }),
-            { status: 423, headers: { 'Content-Type': 'application/json' } },
+            { status: 401, headers: { 'Content-Type': 'application/json' } },
           ),
         );
       }
@@ -75,14 +77,17 @@ describe('LoginPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
 
     await waitFor(() => {
-      expect(screen.getByText('Account Locked')).toBeInTheDocument();
+      expect(screen.getByText('Sign-in Failed')).toBeInTheDocument();
     });
     expect(fetchSpy).toHaveBeenCalled();
   });
 
-  it('redirects to /change-password when mustChangePassword is true', async () => {
+  it('redirects member to /catalog on successful login', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
-      const url = typeof input === 'string' ? input : input.url;
+      const url = input instanceof Request ? input.url : String(input);
+      if (url.includes('/api/books/featured')) {
+        return Promise.resolve(new Response('[]', { status: 200 }));
+      }
       if (url.includes('/api/auth/me')) {
         return Promise.resolve(new Response(null, { status: 401 }));
       }
@@ -95,8 +100,6 @@ describe('LoginPage', () => {
                 email: 'dina.gamil@example.com',
                 role: 'member',
                 memberId: 10,
-                staffId: null,
-                mustChangePassword: true,
                 displayName: 'Dina Gamil',
               },
             }),
@@ -118,7 +121,7 @@ describe('LoginPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
 
     await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/change-password');
+      expect(mockNavigate).toHaveBeenCalledWith('/catalog');
     });
   });
 });

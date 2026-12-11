@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Get,
@@ -41,10 +40,7 @@ export class LoansController {
     @Body(new ZodValidationPipe(issueLoanSchema)) dto: IssueLoanDto,
     @Req() req: AuthenticatedRequest,
   ) {
-    if (!req.user.staffId) {
-      throw new BadRequestException('Only staff accounts can issue loans.');
-    }
-    return this.loansService.issueLoan(dto, req.user.staffId);
+    return this.loansService.issueLoan(dto, req.user.userId);
   }
 
   @Post(':id/return')

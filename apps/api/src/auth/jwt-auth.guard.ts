@@ -10,7 +10,7 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { Request } from 'express';
 import { DatabaseService } from '../database/database.module';
-import { ALLOW_TEMP_PASSWORD_KEY, PUBLIC_KEY } from './roles.decorator';
+import { PUBLIC_KEY } from './roles.decorator';
 import type { AuthUser } from '@library-lms/shared';
 
 export const LMS_COOKIE_NAME = 'lms_token';
@@ -51,9 +51,7 @@ export class JwtAuthGuard implements CanActivate {
 
     let payload: JwtPayload;
     try {
-      payload = await this.jwtService.verifyAsync<JwtPayload>(token, {
-        secret: process.env.JWT_SECRET ?? 'lms-super-secret-jwt-key-2026',
-      });
+      payload = await this.jwtService.verifyAsync<JwtPayload>(token);
     } catch {
       throw new UnauthorizedException('Invalid or expired session.');
     }
@@ -63,9 +61,7 @@ export class JwtAuthGuard implements CanActivate {
       email: string;
       role: AuthUser['role'];
       member_id: number | null;
-      staff_id: number | null;
       is_active: boolean;
-      must_change_password: boolean;
       display_name: string | null;
     }>(
       `SELECT
@@ -73,13 +69,10 @@ export class JwtAuthGuard implements CanActivate {
          ua.email,
          ua.role,
          ua.member_id,
-         ua.staff_id,
          ua.is_active,
-         ua.must_change_password,
-         COALESCE(m.name, s.name, ua.email) AS display_name
+         COALESCE(m.name, ua.name, ua.email) AS display_name
        FROM user_account ua
        LEFT JOIN member m ON m.member_id = ua.member_id
-       LEFT JOIN staff s ON s.staff_id = ua.staff_id
        WHERE ua.user_id = $1`,
       [payload.sub],
     );
@@ -89,24 +82,11 @@ export class JwtAuthGuard implements CanActivate {
       throw new ForbiddenException('Your account has been deactivated.');
     }
 
-    const allowTemp = this.reflector.getAllAndOverride<boolean>(
-      ALLOW_TEMP_PASSWORD_KEY,
-      [context.getHandler(), context.getClass()],
-    );
-
-    if (account.must_change_password && !allowTemp) {
-      throw new ForbiddenException(
-        'Password change required before accessing this resource.',
-      );
-    }
-
     request.user = {
       userId: account.user_id,
       email: account.email,
       role: account.role,
       memberId: account.member_id,
-      staffId: account.staff_id,
-      mustChangePassword: account.must_change_password,
       displayName: account.display_name ?? account.email,
     };
 

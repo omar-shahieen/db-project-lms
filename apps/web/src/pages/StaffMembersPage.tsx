@@ -1,37 +1,30 @@
-import { useState } from 'react';
-import {
-  Alert,
-  Button,
-  Group,
-  Modal,
-  Paper,
-  Stack,
-  Table,
-  Text,
-  TextInput,
-  Title,
-} from '@mantine/core';
+import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { Alert, Badge, Button, Group, Modal, Stack, Table, Text, TextInput } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { notifications } from '@mantine/notifications';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CreateMemberDto, MemberRecord } from '@library-lms/shared';
 import dayjs from 'dayjs';
-import { apiFetch, ApiError } from '../lib/api';
+import { Search, UserPlus } from 'lucide-react';
+import { EditMemberModal } from '../components/EditMemberModal';
+import { DataTable, PageHeader } from '../components/ui';
+import { apiFetch } from '../lib/api';
+import { useAuth } from '../lib/auth-context';
+import { notifyError, notifySuccess } from '../lib/notify';
+import { usePolicy } from '../lib/policy';
+
+// An empty expiry means "use the default term from the library policy"
+const EMPTY_FORM = { name: '', email: '', phone: '', membershipExpiry: '' };
 
 export function StaffMembersPage() {
   const queryClient = useQueryClient();
+  const policy = usePolicy();
+  const { user } = useAuth();
+  const [editing, setEditing] = useState<MemberRecord | null>(null);
+  const [deleting, setDeleting] = useState<MemberRecord | null>(null);
   const [search, setSearch] = useState('');
   const [opened, { open, close }] = useDisclosure(false);
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
-  const [expiry, setExpiry] = useState(
-    dayjs().add(1, 'year').format('YYYY-MM-DD'),
-  );
-  const [tempPasswordBanner, setTempPasswordBanner] = useState<{
-    email: string;
-    password: string;
-  } | null>(null);
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [account, setAccount] = useState<{ email: string; password: string } | null>(null);
 
   const membersQuery = useQuery({
     queryKey: ['members', search],
@@ -41,165 +34,157 @@ export function StaffMembersPage() {
     },
   });
 
-  const createMutation = useMutation({
+  const create = useMutation({
     mutationFn: (dto: CreateMemberDto) =>
-      apiFetch<{ member: MemberRecord; temporaryPassword: string }>(
-        '/api/members',
-        {
-          method: 'POST',
-          body: JSON.stringify(dto),
-        },
-      ),
+      apiFetch<{ member: MemberRecord; temporaryPassword: string }>('/api/members', {
+        method: 'POST',
+        body: JSON.stringify(dto),
+      }),
     onSuccess: (res) => {
-      setTempPasswordBanner({
-        email: res.member.email,
-        password: res.temporaryPassword,
-      });
-      setName('');
-      setEmail('');
-      setPhone('');
+      setAccount({ email: res.member.email ?? res.member.name, password: res.temporaryPassword });
+      setForm(EMPTY_FORM);
       close();
       queryClient.invalidateQueries({ queryKey: ['members'] });
     },
-    onError: (err) => {
-      notifications.show({
-        title: 'Registration failed',
-        message: err instanceof ApiError ? err.message : 'Request failed',
-        color: 'crimson',
-      });
+    onError: notifyError,
+  });
+
+  const remove = useMutation({
+    mutationFn: (memberId: number) => apiFetch(`/api/members/${memberId}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      notifySuccess('Member deleted');
+      setDeleting(null);
+      queryClient.invalidateQueries({ queryKey: ['members'] });
+    },
+    onError: notifyError,
+  });
+
+  const defaultExpiry = policy
+    ? dayjs().add(policy.membershipTermMonths, 'month').format('YYYY-MM-DD')
+    : '';
+  const membershipExpiry = form.membershipExpiry || defaultExpiry;
+
+  const field = (key: keyof typeof EMPTY_FORM) => ({
+    value: form[key],
+    onChange: (e: ChangeEvent<HTMLInputElement>) => {
+      const { value } = e.currentTarget;
+      setForm((prev) => ({ ...prev, [key]: value }));
     },
   });
 
-  const resetMutation = useMutation({
-    mutationFn: (memberId: number) =>
-      apiFetch<{ temporaryPassword: string }>(
-        `/api/members/${memberId}/reset-password`,
-        { method: 'POST' },
-      ),
-    onSuccess: (res) => {
-      setTempPasswordBanner({
-        email: 'Member account reset',
-        password: res.temporaryPassword,
-      });
-    },
-  });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    create.mutate({ ...form, phone: form.phone || null, membershipExpiry });
+  };
+
+  const today = dayjs().format('YYYY-MM-DD');
 
   return (
-    <Stack gap="md">
-      <Group justify="space-between">
-        <div>
-          <Title order={2}>Members</Title>
-          <Text size="sm" c="dimmed">
-            Register patrons, inspect active loan counts, and issue temporary
-            password resets.
-          </Text>
-        </div>
-        <Button color="buckram" onClick={open}>
-          Register Member
+    <Stack>
+      <PageHeader title="Members">
+        <Button leftSection={<UserPlus size={16} />} onClick={open}>
+          Register member
         </Button>
-      </Group>
+      </PageHeader>
 
-      {tempPasswordBanner && (
+      {account && (
         <Alert
           color="brass"
-          title="Temporary Password Generated (Shown Once)"
+          title="Temporary password (shown once)"
           withCloseButton
-          onClose={() => setTempPasswordBanner(null)}
+          onClose={() => setAccount(null)}
         >
-          <Text size="sm">
-            Account: <strong>{tempPasswordBanner.email}</strong> — Temporary
-            Password:{' '}
-            <strong style={{ fontFamily: 'JetBrains Mono' }}>
-              {tempPasswordBanner.password}
-            </strong>
-          </Text>
+          {account.email}: <strong>{account.password}</strong>
         </Alert>
       )}
 
-      <Paper className="lms-card" p="md" radius="xs">
-        <TextInput
-          placeholder="Filter by name, email, or phone..."
-          value={search}
-          onChange={(e) => setSearch(e.currentTarget.value)}
-          mb="md"
-        />
+      <TextInput
+        aria-label="Search members"
+        placeholder="Search name, email or phone"
+        leftSection={<Search size={16} />}
+        value={search}
+        onChange={(e) => setSearch(e.currentTarget.value)}
+      />
 
-        <Table striped>
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>Name</Table.Th>
-              <Table.Th>Email</Table.Th>
-              <Table.Th>Expiry</Table.Th>
-              <Table.Th>Active Loans</Table.Th>
-              <Table.Th>Unpaid Fines</Table.Th>
-              <Table.Th>Action</Table.Th>
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {(membersQuery.data ?? []).map((m) => (
-              <Table.Tr key={m.memberId}>
-                <Table.Td fw={600}>{m.name}</Table.Td>
-                <Table.Td>{m.email}</Table.Td>
-                <Table.Td ff="monospace">{m.membershipExpiry}</Table.Td>
-                <Table.Td>{m.activeLoanCount} / 5</Table.Td>
-                <Table.Td>{m.unpaidFineTotal.toFixed(2)} EGP</Table.Td>
-                <Table.Td>
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    color="dark"
-                    loading={resetMutation.isPending}
-                    onClick={() => resetMutation.mutate(m.memberId)}
-                  >
-                    Reset Password
+      <DataTable columns={['Member', 'Email', 'Expiry', 'Loans', 'Unpaid fines', 'Action']}>
+        {(membersQuery.data ?? []).map((m) => (
+          <Table.Tr key={m.memberId}>
+            <Table.Td>
+              <Text size="sm" fw={600}>
+                {m.name}
+              </Text>
+              <Text size="xs" c="dimmed">
+                {m.phone}
+              </Text>
+            </Table.Td>
+            <Table.Td>{m.email}</Table.Td>
+            <Table.Td>
+              <Group gap="xs">
+                {m.membershipExpiry}
+                {m.membershipExpiry < today && (
+                  <Badge color="crimson" variant="light">
+                    Expired
+                  </Badge>
+                )}
+              </Group>
+            </Table.Td>
+            <Table.Td>
+              {m.activeLoanCount} / {policy?.maxActiveLoans ?? '…'}
+            </Table.Td>
+            <Table.Td c={m.unpaidFineTotal > 0 ? 'crimson' : undefined}>
+              {m.unpaidFineTotal.toFixed(2)} EGP
+            </Table.Td>
+            <Table.Td>
+              <Group gap="xs" wrap="nowrap">
+                <Button size="xs" variant="light" onClick={() => setEditing(m)}>
+                  Edit
+                </Button>
+                {user?.role === 'admin' && (
+                  <Button size="xs" variant="light" color="crimson" onClick={() => setDeleting(m)}>
+                    Delete
                   </Button>
-                </Table.Td>
-              </Table.Tr>
-            ))}
-          </Table.Tbody>
-        </Table>
-      </Paper>
+                )}
+              </Group>
+            </Table.Td>
+          </Table.Tr>
+        ))}
+      </DataTable>
 
-      <Modal opened={opened} onClose={close} title="Register New Member">
+      {editing && <EditMemberModal member={editing} onClose={() => setEditing(null)} />}
+
+      <Modal opened={deleting !== null} onClose={() => setDeleting(null)} title="Delete member">
         <Stack gap="sm">
-          <TextInput
-            label="Full Name"
-            required
-            value={name}
-            onChange={(e) => setName(e.currentTarget.value)}
-          />
-          <TextInput
-            label="Email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.currentTarget.value)}
-          />
-          <TextInput
-            label="Phone"
-            value={phone}
-            onChange={(e) => setPhone(e.currentTarget.value)}
-          />
-          <TextInput
-            label="Membership Expiry (YYYY-MM-DD)"
-            required
-            value={expiry}
-            onChange={(e) => setExpiry(e.currentTarget.value)}
-          />
-          <Button
-            color="buckram"
-            loading={createMutation.isPending}
-            onClick={() =>
-              createMutation.mutate({
-                name,
-                email,
-                phone: phone || null,
-                membershipExpiry: expiry,
-              })
-            }
-          >
-            Create Member & Account
-          </Button>
+          <Text size="sm">
+            Delete <strong>{deleting?.name}</strong>? Their account is deactivated and their holds are
+            cancelled. Loan and fine history is kept.
+          </Text>
+          <Group justify="flex-end">
+            <Button variant="default" onClick={() => setDeleting(null)}>
+              Cancel
+            </Button>
+            <Button
+              color="crimson"
+              loading={remove.isPending}
+              onClick={() => deleting && remove.mutate(deleting.memberId)}
+            >
+              Delete
+            </Button>
+          </Group>
         </Stack>
+      </Modal>
+
+      <Modal opened={opened} onClose={close} title="Register member">
+        <form onSubmit={submit}>
+          <Stack gap="sm">
+            <TextInput label="Full name" required {...field('name')} />
+            <TextInput label="Email" type="email" required {...field('email')} />
+            <TextInput label="Phone" {...field('phone')} />
+            <TextInput label="Membership expiry" type="date" required {...field('membershipExpiry')} value={membershipExpiry} />
+            <Button type="submit" loading={create.isPending}>
+              Create
+            </Button>
+          </Stack>
+        </form>
       </Modal>
     </Stack>
   );
